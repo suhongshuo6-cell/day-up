@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Day UP · 45 秒发布短片</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23000'/%3E%3Cpath d='M9.5 21a6.5 6.5 0 0 1 13 0' fill='%23ffb24c'/%3E%3C/svg%3E">
+  <!-- 短片全部使用示例数据，不发任何网络请求；字体用系统自带的 Inter / 苹方 -->
+  <link rel="stylesheet" href="film.css">
+</head>
+<body>
+  <main class="viewport" aria-label="Day UP 发布短片">
+    <div class="film" id="film"></div>
+  </main>
+  <div class="ctrl" id="ctrl">
+    <button class="cbtn" id="play" type="button"><span class="cbtn-ic" aria-hidden="true">▶</span><span id="playLabel">播放</span></button>
+    <div class="cmeta"><b>Day UP · 45 秒</b><span id="ratioHint"></span></div>
+    <div class="cbar" aria-hidden="true"><i id="cbar"></i></div>
+    <p class="chint">空格 暂停 / 继续 · R 重播 · 播放时控制条会自动隐藏，方便录屏</p>
+  </div>
+  <script src="film.js"></script>
+</body>
+</html>

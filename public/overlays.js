@@ -9,11 +9,9 @@ function layers() {
       <aside class="drawer ${sh.out ? 'out' : ''}" role="dialog" aria-modal="true" aria-label="${esc(sh.label || '详情')}" data-key="sheet-${sh.key}"><div class="grab" aria-hidden="true"></div>
         <div class="sh-body" data-key="sb-${sh.type}-${sh.step}">${sheetBody()}</div></aside>`;
   }
-  if (UI.focus) out += focusView();
+  if (UI.focus && !UI.focus.min) out += focusView();
   if (UI.palette) out += paletteView();
   if (UI.cast && S.view !== 'onboard') out += castView();
-  out += inviteView();
-  out += `<div class="toasts" data-key="toasts" aria-live="polite">${UI.toasts.map(toastView).join('')}</div>`;
   return out;
 }
 
@@ -41,7 +39,7 @@ function sheetBody() {
       ${ctrl}
       ${t.hasLight ? `<div class="box row"><div class="tr-b"><b>改成轻量版</b><small>${esc(G().tasks.find(x => x.id === t.id).light.title)} · 保持节奏，不算中断</small></div>
         <button class="switch ${t.light ? 'on' : ''}" data-a="light" role="switch" aria-checked="${t.light}" aria-label="轻量版"><i></i></button></div>` : ''}
-      <div class="fld"><span>记一句（可选）</span><textarea rows="2" data-in="note" placeholder="比如：加班到 9 点，只走了 10 分钟">${esc(t.note)}</textarea></div>
+      <div class="fld"><div class="fld-h"><span>记一句（可选）</span>${safeBadge()}<span style="flex:1"></span>${Voice.button('note')}</div><textarea rows="2" data-in="note" placeholder="${Voice.active() === 'note' ? '在听，说吧…' : '比如：加班到 9 点，只走了 10 分钟'}">${esc(t.note)}</textarea></div>
       <div class="sh-foot"><button class="btn ghost" data-a="stuck">${I.chat}卡住了？问${c.name}</button><button class="btn primary" data-a="close">完成</button></div>
       <button class="link center" data-a="skipTask">${t.skip ? '恢复这件事' : '今天跳过这件（不记欠账）'}</button>`;
   }
@@ -129,10 +127,10 @@ function focusView() {
   const total = t.target * 60, left = Math.max(0, total - f.el), fin = left === 0, p = Math.min(1, f.el / total);
   const mm = String(Math.floor(left / 60)).padStart(2, '0'), ss = String(Math.floor(left % 60)).padStart(2, '0');
   const r = 128, C0 = 2 * Math.PI * r;
-  return `<div class="focus ${f.run && !fin ? 'running' : ''} ${fin ? 'fin' : ''} ${f.out ? 'out' : ''}" data-key="focus" role="dialog" aria-modal="true" aria-label="专注计时">
+  return `<div class="focus ${f.run && !fin ? 'running' : ''} ${fin ? 'fin' : ''} ${f.out ? 'out' : ''} ${f.vt ? 'no-in' : ''}" data-key="focus" role="dialog" aria-modal="true" aria-label="专注计时">
     ${sky(.08 + p * .92)}
     <header class="f-top"><button class="btn glass-btn sm" data-a="fCancel">${I.x}放弃</button><span class="f-k">第 ${t.idx} 件 · ${t.light ? '轻量版' : '原计划'}</span>
-      <button class="btn glass-btn sm" data-a="fSpeed">${f.speed > 1 ? '恢复正常速度' : '演示：快进 ×60'}</button></header>
+      <div class="f-act">${fin ? '' : `<button class="btn glass-btn sm" data-a="fMin" aria-label="收起到顶部，计时继续">${I.shrink}收起</button>`}<button class="btn glass-btn sm" data-a="fSpeed">${f.speed > 1 ? '恢复正常速度' : '演示：快进 ×60'}</button></div></header>
     <div class="f-center">
       <small>${fin ? '完成' : f.run ? '专注中' : '已暂停'}</small><h2>${esc(t.title)}</h2>
       <div class="f-ring"><svg viewBox="0 0 280 280" aria-hidden="true"><circle cx="140" cy="140" r="${r}" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="4"/>
@@ -141,7 +139,7 @@ function focusView() {
       <div class="f-ctrl">${fin ? `<button class="btn light lg" data-a="fEnd">${I.check}记录并返回</button>`
         : `<button class="btn glass-btn lg" data-a="fToggle">${f.run ? `${I.pause}暂停` : `${I.play}继续`}</button><button class="btn light lg" data-a="fEnd">结束并记录</button>`}</div>
     </div>
-    <div class="f-buddy" data-key="fb-${fin ? 1 : 0}"><span class="av-wrap">${av(c, 32)}</span><p>${esc(fin ? c.lines.done(t.title) : c.voice.start)}</p></div>
+    <div class="f-buddy" data-key="fb-${fin ? 1 : 0}"><span class="av-wrap">${av(c, 32)}</span><p>${speakHTML(fin ? c.lines.done(t.title) : c.voice.start, { delay: 700 })}</p></div>
   </div>`;
 }
 
@@ -189,13 +187,9 @@ function paletteView() {
     </div>`;
 }
 
-/* ---------- 提示 ---------- */
-const toastView = x => `<div class="toast ${x.out ? 'out' : ''} ${x.c === 'err' ? 'err' : ''}" data-key="t-${x.id}" ${x.c === 'err' ? 'role="alert"' : ''}>${x.c === 'err' ? `<span class="t-ic">${I.heart}</span>` : x.c ? `<span class="av-wrap">${av(x.c, 30)}</span>` : `<span class="t-ic">${I.check}</span>`}
-  <p>${esc(x.t)}</p>${x.undo ? `<button data-a="undo" data-v="${x.id}">${I.undo}撤销</button>` : ''}</div>`;
-let _tid = 0;
+/* ---------- 提示：统一交给晨光岛 ---------- */
+/** c：伙伴对象（用伙伴头像）、'err'（出错）或空；undo：撤销用的快照。 */
 function toast(t, c = null, undo = null) {
-  const x = { id: ++_tid, t, c, undo };
-  UI.toasts = [...UI.toasts.filter(y => !y.out).slice(-2), x];
+  island.show({ kind: c === 'err' ? 'err' : c ? 'buddy' : 'info', text: t, companion: c && c !== 'err' ? c : null, undo });
   render();
-  setTimeout(() => { x.out = true; renderLayers(); setTimeout(() => { UI.toasts = UI.toasts.filter(y => y !== x); renderLayers(); }, 320); }, 4200);
 }

@@ -1,0 +1,94 @@
+/* Day UP V3.1 · 晨光岛 */
+
+.isl {
+  --isl-spring: cubic-bezier(.34, 1.36, .5, 1);
+  --isl-max: min(400px, calc(100vw - 24px));
+  position: fixed; z-index: 85; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 16px); width: 0; height: 0;
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  .isl { --isl-spring: linear(0, 0.047, 0.164, 0.315, 0.476, 0.63, 0.765, 0.875, 0.96, 1.019, 1.057, 1.077, 1.083, 1.08, 1.071, 1.059, 1.045, 1.032, 1.021, 1.011, 1.004, 0.999, 0.996, 0.994, 0.993, 0.993, 0.994, 0.995, 0.996, 0.997, 1); }
+}
+
+/* 形状零件：基准 100×100，由 island.js 用 transform 摆成胶囊 */
+.isl-shape {
+  position: absolute; left: 0; top: 0; transition: opacity .32s var(--ease), transform .5s var(--isl-spring);
+  filter: drop-shadow(0 0 .6px rgba(255, 255, 255, .22)) drop-shadow(0 12px 22px rgba(8, 8, 20, .28));
+}
+.isl-shape i { position: absolute; left: 0; top: 0; width: 100px; height: 100px; transform-origin: 0 0; background: #040406; transition: transform .62s var(--isl-spring); will-change: transform; }
+.isl-cap { border-radius: 50%; }
+.isl-shape .isl-glow {
+  background: radial-gradient(closest-side, rgba(255, 168, 92, .9), rgba(239, 90, 120, .55) 55%, rgba(107, 92, 255, 0));
+  border-radius: 50%; filter: blur(16px); opacity: 0; transition: transform .62s var(--isl-spring), opacity .6s var(--ease);
+}
+.isl[data-kind="done"] .isl-glow, .isl[data-kind="stage"] .isl-glow { opacity: .75; }
+.isl[data-state="hidden"] .isl-shape { opacity: 0; transform: translateY(-8px) scale(.6); }
+
+/* 内容层：宽高等于当前胶囊，内容居中 */
+.isl-body { position: absolute; left: 0; top: 0; transform: translateX(-50%); display: grid; place-items: center; color: #fff; }
+.isl[data-state="hidden"] .isl-body { pointer-events: none; }
+.isl-row { display: flex; align-items: center; gap: 10px; font: 600 13px/1.3 var(--font); color: #fff; animation: islIn .42s var(--ease) .1s both; }
+.isl-ghost { position: absolute; left: 0; top: 0; transform: translateX(-50%); animation: islOut .2s var(--ease) both; pointer-events: none; }
+@keyframes islIn { from { opacity: 0; filter: blur(6px); transform: scale(.94); } }
+@keyframes islOut { to { opacity: 0; filter: blur(4px); } }
+.isl-measure { position: absolute; left: -9999px; top: 0; visibility: hidden; width: max-content; max-width: var(--isl-max); pointer-events: none; }
+.isl-measure .isl-row { animation: none; }
+
+/* 常驻态：太阳点 + 今天的进度 */
+.isl-row.idle { height: 32px; padding: 0 13px 0 10px; gap: 8px; font-size: 12.5px; letter-spacing: .01em; }
+.isl-sun { position: relative; width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 50% 45%, #fff6dc, #ffc56b 45%, #ff7d4a); box-shadow: 0 0 calc(4px + var(--p) * 10px) calc(var(--p) * 3px) rgba(255, 160, 80, calc(.35 + var(--p) * .5)); }
+.isl-sun::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1.5px solid rgba(255, 190, 120, .5); animation: islRing 2.8s ease-out infinite; }
+@keyframes islRing { 0% { transform: scale(.6); opacity: .9; } 100% { transform: scale(1.5); opacity: 0; } }
+.isl-sun.moon { background: none; box-shadow: inset -4px -2px 0 0 #f6eedb; }
+.isl-sun.moon::after { display: none; }
+.isl-row.idle b { font-weight: 650; }
+
+/* 专注迷你态 */
+.isl-row.mini { height: 32px; padding: 0 14px 0 12px; gap: 8px; font-size: 12.5px; }
+.isl-row.mini span { opacity: .78; font-weight: 550; }
+.isl-row.mini b { font-weight: 650; min-width: 38px; }
+.isl-rec { width: 8px; height: 8px; border-radius: 50%; background: #ff5a6e; box-shadow: 0 0 8px #ff5a6e; animation: islBlink 1.6s ease-in-out infinite; }
+.isl-rec.paused { background: rgba(255, 255, 255, .5); box-shadow: none; animation: none; }
+@keyframes islBlink { 50% { opacity: .35; } }
+
+/* 事件态 */
+.isl-row.ev { position: relative; min-width: 252px; min-height: 58px; padding: 10px 12px 12px 10px; gap: 11px; cursor: default; }
+.isl-row.ev[data-isl] { cursor: pointer; }
+.isl-ic { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; background: rgba(255, 255, 255, .12); color: #fff; }
+.isl-ic .ic { width: 17px; height: 17px; }
+.isl-ic.k-done, .isl-ic.k-stage, .isl-ic.k-ok { background: linear-gradient(135deg, #ffb24c, #ef5a78 60%, #6b5cff); box-shadow: 0 0 18px -2px rgba(255, 140, 80, .65); }
+.isl-ic.k-err { background: rgba(255, 120, 120, .16); color: #ffb08a; }
+.isl-ic.k-peek { background: #fff; color: #0c0d12; }
+.isl-av { display: grid; flex: none; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, .14); }
+.isl-av svg, .isl-av img { border-radius: 50%; display: block; }
+.isl-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; max-width: 280px; }
+.isl-tx p { font-size: 13.5px; font-weight: 600; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.isl-tx small { font-size: 11.5px; font-weight: 550; color: rgba(255, 255, 255, .62); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.isl-tx small.sub { color: rgba(255, 255, 255, .7); }
+.isl-btn { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 11px; border-radius: 999px; background: rgba(255, 255, 255, .13); color: #ffc98a; font-size: 12.5px; font-weight: 650; flex: none; transition: background .2s, transform .18s var(--ease); }
+.isl-btn:hover { background: rgba(255, 255, 255, .2); }
+.isl-btn:active { transform: scale(.95); }
+.isl-btn .ic { width: 13px; height: 13px; }
+.isl-btn.go { background: #fff; color: #0c0d12; }
+.isl-btn:focus-visible, .isl-row:focus-visible { outline: 2px solid #ffb24c; outline-offset: 2px; }
+/* 底部进度线：从左跑到右，和停留时间一致 */
+.isl-line { position: absolute; left: 24px; right: 24px; bottom: 5px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #6b5cff, #ef5a78 55%, #ffb24c); transform-origin: left; animation: islLine var(--dur, 3800ms) linear both; box-shadow: 0 0 8px rgba(255, 150, 90, .6); }
+.isl-row.k-ok .isl-line, .isl-row.k-info .isl-line { background: linear-gradient(90deg, #2fbf7f, #8be0b4); box-shadow: 0 0 8px rgba(63, 209, 143, .55); }
+@keyframes islLine { from { transform: scaleX(0); } }
+.isl.hold .isl-line { animation-play-state: paused; }
+
+/* 手机：贴近安全区，和顶栏同一行 */
+@media (max-width: 760px) {
+  .isl { top: calc(env(safe-area-inset-top, 0px) + 13px); }
+  .isl-row.idle, .isl-row.mini { height: 30px; }
+  .isl-row.ev { min-width: min(300px, calc(100vw - 24px)); }
+  .isl-tx { max-width: none; }
+}
+/* 进入介绍页、建目标时顶栏更高，岛往下一点 */
+body[data-view="landing"] .isl, body[data-view="onboard"] .isl, body[data-view="auth"] .isl { top: calc(env(safe-area-inset-top, 0px) + 14px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .isl-shape i, .isl-shape { transition: none !important; }
+  .isl-row { animation: fadeIn .25s both !important; }
+  .isl-sun::after { display: none; }
+  .isl-line { animation: none !important; transform: none; opacity: .6; }
+}

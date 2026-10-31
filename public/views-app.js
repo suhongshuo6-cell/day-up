@@ -66,7 +66,9 @@ function shell() {
   </div>`;
 }
 
-/* ---------- 今天 ---------- */
+/* ---------- 今天：便当格 ----------
+   天空主卡最大；“下一件该做的事”带一圈流动的破晓描边（整页只有这一张发光）；伙伴卡是配角。
+   手机上单列，按产品顺序：目标与阶段 → 三件事 → 伙伴 → 本周 → 长期结果。 */
 function pageToday() {
   const g = G(), c = C(), list = tasks(), act = active(), dc = doneCount(), stg = curStage(), p = daylight();
   const rest = S.mode === 'rest', ad = allDone(), ws = weekStates();
@@ -87,6 +89,7 @@ function pageToday() {
   const lastC = S.live ? (S.chat || []).filter(m => m.f === 'c' && m.t).pop() : null;
   const line = S.lastLine || (lastC ? lastC.t.split(/\n+/)[0] : ad ? c.lines.allDone : rest ? c.lines.rest : greetLine(c));
   const stPct = stg.day / stg.days, R = 30, CR = 2 * Math.PI * R;
+  const n = list.length;
 
   return `<section class="page today" data-key="p-today">
     <header class="page-h">
@@ -97,8 +100,8 @@ function pageToday() {
       </div>
     </header>
 
-    <div class="grid-hero">
-      <article class="hero-sky" data-key="hero">
+    <div class="bento">
+      <article class="hero-sky b-sky" data-key="hero" style="--i:0">
         ${sky(p, rest)}
         <div class="hs-in">
           <div class="hs-top"><span class="glass">${I.flag}${esc(g.short)} · 第 ${g.day} 天</span><span class="glass">阶段 ${stg.n} · ${esc(stg.title)}</span></div>
@@ -111,64 +114,64 @@ function pageToday() {
         </div>
       </article>
 
-      <div class="hero-side">
-        <article class="card stage-card spot" data-key="stage">
-          <div class="card-h"><span class="eyebrow">当前阶段 · ${stg.n}/${g.stages.length}</span><button class="link" data-a="tab" data-v="goal">路线${I.chev}</button></div>
-          <div class="sc-row">
-            <div class="sc-ring"><svg viewBox="0 0 72 72" width="72" height="72" aria-hidden="true"><circle cx="36" cy="36" r="${R}" fill="none" stroke="var(--ring-track)" stroke-width="6"/>
-              <circle class="arc" cx="36" cy="36" r="${R}" fill="none" stroke="url(#ringGrad)" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(CR * stPct).toFixed(1)} ${CR.toFixed(1)}" transform="rotate(-90 36 36)"/></svg>
-              <span><b data-count="${stg.day}">${stg.day}</b><small>/${stg.days}天</small></span></div>
-            <div class="sc-b"><h3>${esc(stg.title)}</h3><p>验收：${esc(stg.criterion)}</p></div>
-          </div>
-          <div class="sc-segs">${g.stages.map((x, i) => `<i class="${i + 1 < stg.n ? 'done' : i + 1 === stg.n ? 'cur' : ''}" style="--w:${i + 1 === stg.n ? (stPct * 100).toFixed(0) : 0}%"></i>`).join('')}</div>
-          <div class="sc-foot"><span>还剩约 ${stg.days - stg.day} 天 · 到期不自动通过</span>${S.stageDone ? '<span class="chip ok">已进入新阶段</span>' : '<button class="btn xs soft" data-a="sheet" data-v="stage">提交成果</button>'}</div>
-        </article>
+      <article class="card stage-card spot b-stage" data-key="stage" style="--i:1">
+        <div class="card-h"><span class="eyebrow">当前阶段 · ${stg.n}/${g.stages.length}</span><button class="link" data-a="zoomStage">路线${I.chev}</button></div>
+        <div class="sc-row">
+          <div class="sc-ring"><svg viewBox="0 0 72 72" width="72" height="72" aria-hidden="true"><circle cx="36" cy="36" r="${R}" fill="none" stroke="var(--ring-track)" stroke-width="6"/>
+            <circle class="arc" cx="36" cy="36" r="${R}" fill="none" stroke="url(#ringGrad)" stroke-width="6" stroke-linecap="round" stroke-dasharray="${(CR * stPct).toFixed(1)} ${CR.toFixed(1)}" transform="rotate(-90 36 36)"/></svg>
+            <span><b data-count="${stg.day}">${stg.day}</b><small>/${stg.days}天</small></span></div>
+          <div class="sc-b"><h3>${esc(stg.title)}</h3><p>验收：${esc(stg.criterion)}</p></div>
+        </div>
+        <div class="sc-segs" style="--n:${g.stages.length}">${g.stages.map((x, i) => `<i class="${i + 1 < stg.n ? 'done' : i + 1 === stg.n ? 'cur' : ''}" style="--w:${i + 1 === stg.n ? (stPct * 100).toFixed(0) : 0}%"></i>`).join('')}</div>
+        <div class="sc-foot"><span>还剩约 ${stg.days - stg.day} 天 · 到期不自动通过</span>${S.stageDone ? '<span class="chip ok">已进入新阶段</span>' : '<button class="btn xs soft" data-a="sheet" data-v="stage">提交成果</button>'}</div>
+      </article>
 
-        <article class="card buddy-card" data-key="buddy">
-          <div class="bc-h"><span class="av-wrap live">${av(c, 40)}</span>
-            <div class="bc-n"><b>${c.name}</b><small>${esc(c.tag)}</small></div>
-            ${unread() ? '<span class="chip new">主动找你</span>' : `<span class="chip demo">${lastC ? '最近的消息' : '按记录回应'}</span>`}</div>
-          <p class="bc-line" data-key="ln-${hashStr(line)}">${esc(line)}</p>
-          <div class="bc-act">
-            ${nt ? `<button class="btn sm primary" data-a="startTask" data-v="${nt.id}">${I.play}开始「${esc(nt.title)}」</button>` : ''}
-            <button class="btn sm ghost" data-a="tab" data-v="chat">${I.chat}聊两句</button>
-          </div>
-        </article>
+      <div class="b-head" data-key="b-head" style="--i:2">
+        <div class="sec-h">
+          <div><h2>今天的${NZ(n)}件事</h2><p>每一件都服务于「${esc(stg.title)}」</p></div>
+          <button class="btn sm ghost" data-a="sheet" data-v="state">${I.sliders}调整今天</button>
+        </div>
+        ${banner}
       </div>
-    </div>
+      <div class="tasks3 n${n} b-tasks" data-key="b-tasks">${list.map((t, k) => taskCard(t, nt, 3 + k)).join('')}</div>
 
-    <div class="sec-h">
-      <div><h2>今天的${NZ(list.length)}件事</h2><p>每一件都服务于「${esc(stg.title)}」</p></div>
-      <button class="btn sm ghost" data-a="sheet" data-v="state">${I.sliders}调整今天</button>
-    </div>
-    ${banner}
-    <div class="tasks3 n${list.length}">${list.map(taskCard).join('')}</div>
+      <article class="card buddy-card b-buddy" data-key="buddy" style="--i:${3 + n}">
+        <div class="bc-h"><span class="av-wrap live">${av(c, 40)}</span>
+          <div class="bc-n"><b>${c.name}</b><small>${esc(c.tag)}</small></div>
+          ${unread() ? '<span class="chip new">主动找你</span>' : `<span class="chip demo">${lastC ? '最近的消息' : '按记录回应'}</span>`}</div>
+        <p class="bc-line" data-key="ln-${hashStr(line)}">${speakHTML(line, { delay: 250, total: 1400 })}</p>
+        <div class="bc-act">
+          ${nt ? `<button class="btn sm primary" data-a="startTask" data-v="${nt.id}">${I.play}开始「${esc(nt.title)}」</button>` : ''}
+          <button class="btn sm ghost" data-a="zoomBuddy">${I.chat}聊两句</button>
+        </div>
+      </article>
 
-    <div class="grid-2 lower">
-      ${weekMini(ws)}
-      ${resultMini()}
+      ${weekMini(ws, 4 + n)}
+      ${resultMini(5 + n)}
     </div>
   </section>`;
 }
 
-function taskCard(t) {
-  const d = done(t), off = t.skip || S.mode === 'rest';
+/** 任务卡。nt：下一件该做的事，它的卡片带流动描边和“下一件”标记。 */
+function taskCard(t, nt, i = 0) {
+  const d = done(t), off = t.skip || S.mode === 'rest', next = !!nt && nt.id === t.id && !off;
   const kind = { duration: [I.timer, `计时 · ${t.target} 分钟`], count: [I.hash, `计数 · ${t.target} ${t.unit}`], check: [I.check, '完成即可'] }[t.kind];
-  const doneTag = `<span class="tc-done">${I.check}已完成</span>`;
+  const doneTag = `<span class="tc-done">${I.check}<span>已完成</span></span>`;
   let ctrl;
   if (off) ctrl = `<div class="tc-off">${I.moon}今天跳过，不记欠账</div>`;
   else if (t.kind === 'duration') ctrl = `<div class="tc-meter"><div class="bar"><i style="width:${(frac(t) * 100).toFixed(1)}%"></i></div><span class="num"><b data-count="${t.progress}">${t.progress}</b> / ${t.target} 分钟</span></div>
-      ${d ? doneTag : `<button class="btn primary block go" data-a="startTask" data-v="${t.id}">${I.play}${t.progress > 0 ? '继续专注' : '开始专注'}</button>`}`;
+      ${d ? doneTag : `<button class="btn ${next ? 'go' : 'primary'} block" data-a="startTask" data-v="${t.id}">${I.play}${t.progress > 0 ? '继续专注' : '开始专注'}</button>`}`;
   else if (t.kind === 'count') {
     const pips = t.target <= 10
-      ? `<div class="tc-pips" style="--n:${t.target}">${Array.from({ length: t.target }, (_, i) => `<i class="${i < t.progress ? 'on' : ''}"></i>`).join('')}</div>`
+      ? `<div class="tc-pips" style="--n:${t.target}">${Array.from({ length: t.target }, (_, k) => `<i class="${k < t.progress ? 'on' : ''}"></i>`).join('')}</div>`
       : `<div class="tc-meter"><div class="bar"><i style="width:${(frac(t) * 100).toFixed(1)}%"></i></div></div>`;
     ctrl = `${pips}<div class="tc-row"><span class="num"><b data-count="${t.progress}">${t.progress}</b> / ${t.target} ${t.unit}</span>
-      ${d ? doneTag : `<button class="btn primary inc" data-a="inc" data-v="${t.id}">${I.plus}${t.target > 10 ? `记 5 ${t.unit}` : `完成 1 ${t.unit}`}</button>`}</div>`;
+      ${d ? doneTag : `<button class="btn ${next ? 'go' : 'primary'} inc" data-a="inc" data-v="${t.id}">${I.plus}${t.target > 10 ? `记 5 ${t.unit}` : `完成 1 ${t.unit}`}</button>`}</div>`;
   } else ctrl = `<button class="tc-check ${d ? 'on' : t.progress > 0 ? 'half' : ''}" data-a="toggle" data-v="${t.id}" aria-pressed="${d}">
       <span class="cbx">${I.check}</span><span class="tx">${d ? '已完成' : t.progress > 0 ? '完成了一部分 · 点按补完' : '完成后点这里'}</span></button>`;
-  return `<article class="task card spot ${d ? 'is-done' : ''} ${off ? 'is-off' : ''}" data-key="task-${t.id}" style="--d:${t.idx}">
-    <div class="tc-top"><span class="tc-idx">0${t.idx}</span><span class="tc-kind">${kind[0]}${kind[1]}</span>
+  return `<article class="task card spot ${d ? 'is-done' : ''} ${off ? 'is-off' : ''} ${next ? 'is-next' : ''}" data-key="task-${t.id}" style="--i:${i}">
+    <i class="glow" aria-hidden="true"><b></b></i>
+    <div class="tc-top"><span class="tc-idx">0${t.idx}</span><span class="tc-kind">${kind[0]}${kind[1]}</span>${next ? '<span class="tc-next">下一件</span>' : ''}
       <button class="icon-btn sm" data-a="sheet" data-v="task" data-id="${t.id}" aria-label="记录详情：${esc(t.title)}">${I.more}</button></div>
     <button class="tc-title" data-a="sheet" data-v="task" data-id="${t.id}">${esc(t.title)}</button>
     <p class="tc-why">${esc(t.why)}</p>
@@ -184,8 +187,8 @@ function countSeg() {
   return `<div class="seg sm count-seg ${UI.busy === 'count' ? 'busy' : ''}" style="--i:${i};--n:2" role="group" aria-label="每天几件事"><i class="seg-ind"></i>${[3, 5].map(v => `<button class="${n === v ? 'on' : ''}" data-a="goalCount" data-v="${v}" ${UI.busy === 'count' ? 'disabled' : ''}>${v} 件</button>`).join('')}</div>`;
 }
 
-function weekMini(ws) {
-  return `<article class="card week-mini" data-key="weekmini">
+function weekMini(ws, i = 0) {
+  return `<article class="card week-mini b-week" data-key="weekmini" style="--i:${i}">
     <div class="card-h"><span class="eyebrow">本周 · ${CAL.weekLabel}</span><button class="link" data-a="tab" data-v="goal">按天查看${I.chev}</button></div>
     <div class="wm-grid">${WEEK.map((w, i) => `<div class="wm-col ${i === TODAY ? 'today' : ''}">
       <div class="wm-dots">${ws[i].map((x, k) => `<i class="dk ${x}" data-tip="周${w} · ${esc(dayPlan(i)[k])}<em>${STATE_LABEL[x]}</em>"></i>`).join('')}</div>
@@ -195,13 +198,13 @@ function weekMini(ws) {
 }
 
 const noResult = (m, cls = '') => `<div class="empty-res ${cls}">${I.trend}<p>还没有「${esc(m.name)}」的记录。<br>每隔几天测一次，结果会单独画成一条线。</p><button class="btn sm soft" data-a="sheet" data-v="result">${I.plus}记录第一次</button></div>`;
-function resultMini() {
+function resultMini(i = 0) {
   const m = G().metric, pts = metricPoints();
-  if (!pts.length) return `<article class="card result-mini spot" data-key="resmini"><div class="card-h"><span class="eyebrow">长期结果 · ${esc(m.name)}</span></div>${noResult(m)}</article>`;
+  if (!pts.length) return `<article class="card result-mini spot b-res" data-key="resmini" style="--i:${i}"><div class="card-h"><span class="eyebrow">长期结果 · ${esc(m.name)}</span></div>${noResult(m)}</article>`;
   const last = pts[pts.length - 1][1], first = pts[0][1];
   const dec = String(last).includes('.') || String(first).includes('.') ? 1 : 0;
   const delta = +(last - first).toFixed(dec);
-  return `<article class="card result-mini spot" data-key="resmini">
+  return `<article class="card result-mini spot b-res" data-key="resmini" style="--i:${i}">
     <div class="card-h"><span class="eyebrow">长期结果 · ${esc(m.name)}</span><button class="link" data-a="sheet" data-v="result">${I.plus}记录</button></div>
     <div class="rm-val"><b class="num" data-count="${last}" data-dec="${dec}">${last}</b><small>${m.unit}</small>
       <span class="delta ${delta >= 0 ? 'up' : 'down'}">${delta >= 0 ? '+' : ''}${delta} · 自 ${pts[0][0]}</span></div>

@@ -22,7 +22,7 @@ function landing() {
   return `<div class="landing" data-key="landing">
     <header class="l-nav">
       <button class="l-brand" data-a="top">${logo(30)}<b>Day UP</b></button>
-      <nav class="l-links" aria-label="介绍页导航"><a href="#how">方法</a><a href="#principles">原则</a><a href="#buddies">伙伴</a></nav>
+      <nav class="l-links" aria-label="介绍页导航"><a href="#story">体验</a><a href="#how">方法</a><a href="#principles">原则</a><a href="#buddies">伙伴</a></nav>
       <div class="l-act">
         <button class="icon-btn" data-a="theme" aria-label="切换深浅色">${isDark() ? I.sun : I.moon}</button>
         ${ME ? `<button class="btn primary sm" data-a="enter">进入我的今天</button>`
@@ -30,11 +30,11 @@ function landing() {
       </div>
     </header>
 
-    <section class="hero">
-      <div class="hero-bg" aria-hidden="true"><i class="o1"></i><i class="o2"></i><i class="o3"></i></div>
-      <div class="hero-copy">
+    <section class="stage-hero" data-key="stage-hero">
+      <div class="sh-bg" aria-hidden="true"><i class="sh-spot"></i><i class="sh-grain"></i></div>
+      <div class="sh-copy">
         <span class="kicker"><i></i>${ME ? `欢迎回来，${esc(USER)}` : 'Day UP · 早期版本'}</span>
-        <h1>把长期目标，<br>过成<span class="grad">每天三件事</span>。</h1>
+        <h1><span class="metal" data-text="DAY UP">DAY UP</span><span class="sh-sub">把长期目标，<br class="br-s">过成<span class="grad">每天三件事</span>。</span></h1>
         <p class="lead">先定一个可核对的结果，拆成有验收标准的阶段，再落到今天能完成的三件小事。伙伴在一旁，陪你开始、记录和复盘。</p>
         <div class="cta">
           ${ME ? `<button class="btn primary lg magnet" data-a="enter"><span>进入我的今天</span>${I.arrow}</button>` : `<button class="btn primary lg magnet" data-a="obStart"><span>开始制定目标</span>${I.arrow}</button>`}
@@ -42,24 +42,42 @@ function landing() {
         </div>
         <div class="hero-meta"><span>${I.pulse}跑完 10 公里</span><span>${I.book}雅思 7.0</span><span>${I.folder}作品集上线</span></div>
       </div>
-      <div class="hero-demo">
-        <div class="hd-card">
-          ${sky(n / 3)}
+      <div class="sh-device">
+        <div class="sh-rise" aria-hidden="true"><i class="sh-sun"></i></div><i class="sh-line" aria-hidden="true"></i>
+        ${phone(`${sky(n / 3)}
           <div class="hd-in">
-            <div class="hd-top"><span class="glass">${I.flag}12 周跑完 10 公里 · 第 27 天</span></div>
+            <div class="ph-status"><b>9:41</b><span>第 27 天</span></div>
+            <div class="hd-top"><span class="glass">${I.flag}跑完 10 公里 · 阶段 2</span></div>
             <div class="hd-count"><b data-count="${n}">${n}</b><span>/ 3 · 今天</span></div>
             <div class="hd-list">${demoTasks.map((t, i) => `<button class="hd-t ${UI.demo[i] ? 'on' : ''}" data-a="demoTick" data-v="${i}" aria-pressed="${UI.demo[i]}">
               <span class="cbx">${I.check}</span><span class="tx"><b>${t[0]}</b><small>${t[1]}</small></span></button>`).join('')}</div>
-          </div>
-        </div>
+          </div><i class="ph-black" aria-hidden="true"></i>`, 'hero-phone')}
+        <div class="pedestal" aria-hidden="true"><i class="pd-top"></i><i class="pd-front"></i></div>
         <div class="float f1"><span class="eyebrow">当前阶段 · 2/4</span><b>连续跑满 20 分钟</b><div class="bar thin"><i style="width:62%"></i></div></div>
         <div class="float f2"><span class="av-wrap">${av(D.companions[0], 30)}</span><p>${n === 3 ? '三件都完成了，今天的你很靠谱。' : '核心力量昨晚就做完了，漂亮。'}</p></div>
         <p class="hd-cap">${I.spark}点一下任务，看看天会不会亮</p>
       </div>
     </section>
 
+    <section class="story" id="story" aria-label="一天怎么过">
+      <div class="st-steps">${STORY.map((x, i) => `<article class="st-step ${UI.scene === i ? 'on' : ''}" data-st="${i}">
+        <span class="eyebrow"><b class="st-n">0${i + 1}</b>${x[0]}</span><h2>${x[1]}</h2><p>${x[2]}</p>
+        <div class="st-mini" aria-hidden="true">${phone(`<div class="ss-wrap">${storyScreen(i)}</div>`, 'sm')}</div></article>`).join('')}</div>
+      <div class="st-stick" aria-hidden="true"><div class="st-device">
+        ${phone(`<div class="ss-wrap" data-scene="${UI.scene}">${STORY.map((x, i) => storyScreen(i)).join('')}</div>`, 'md')}
+        <div class="pedestal sm"><i class="pd-top"></i><i class="pd-front"></i></div>
+        <ol class="st-dots">${STORY.map((x, i) => `<li class="${UI.scene === i ? 'on' : ''}" data-scene-dot="${i}">${x[0]}</li>`).join('')}</ol>
+      </div></div>
+    </section>
+
     <section class="l-sec" id="how">
       <div class="l-h rv"><span class="eyebrow">方法</span><h2>从一个愿望，到今天的行动</h2><p>远处的结果决定方向，近处的三件事决定今天做什么。</p></div>
+      <div class="beam ${UI.beams.how ? 'go' : ''}" data-beam="how" aria-hidden="true">
+        <svg class="bm-l" viewBox="0 0 1200 150" preserveAspectRatio="none"><path data-trunk class="bm-p t" pathLength="1" d="M600 14 V58"/><path data-branch class="bm-p b1" pathLength="1" d="M600 58 C600 104 200 80 200 134"/><path data-branch class="bm-p b2" pathLength="1" d="M600 58 V134"/><path data-branch class="bm-p b3" pathLength="1" d="M600 58 C600 104 1000 80 1000 134"/></svg>
+        <svg class="bm-s" viewBox="0 0 360 150" preserveAspectRatio="none"><path data-trunk class="bm-p t" pathLength="1" d="M180 14 V58"/><path data-branch class="bm-p b1" pathLength="1" d="M180 58 C180 100 60 84 60 134"/><path data-branch class="bm-p b2" pathLength="1" d="M180 58 V134"/><path data-branch class="bm-p b3" pathLength="1" d="M180 58 C180 100 300 84 300 134"/></svg>
+        <i class="bm-sun"></i>
+        ${['长期结果', '阶段与验收', '每天三件事'].map((x, i) => `<span class="bm-tag g${i + 1}"><i>${i + 1}</i>${x}</span>`).join('')}
+      </div>
       <div class="how-grid">${how.map((h, i) => `<article class="how card rv" style="--d:${i}"><div class="how-v">${h[3]}</div><span class="how-n">${h[0]}</span><h3>${h[1]}</h3><p>${h[2]}</p></article>`).join('')}</div>
     </section>
 
@@ -83,6 +101,35 @@ function landing() {
     </section>
     <footer class="l-foot"><span>${logo(20)}Day UP · V3</span><span>登录后数据保存在你的账号里；“看示例”是本机演示数据。</span></footer>
   </div>`;
+}
+
+/* ---------- 样机：手机外壳 + 屏幕（刘海处也有一个小小的晨光岛） ---------- */
+const phone = (inner, cls = '') => `<div class="phone ${cls}"><div class="ph-screen"><i class="ph-notch"></i>${inner}</div></div>`;
+const STORY = [
+  ['建目标', '说一个愿望，拆成几段能验收的路', '先定一个可核对的结果，再按你真实能给出的时间，拆成 3–5 个有验收标准的阶段。确认前，一句话就能改。'],
+  ['三件事', '每天只做三件，天会一点点亮', '每件都写明为什么做。完成越多，天越亮；状态不好就换轻量版，休息也不记欠账。'],
+  ['伙伴', '伙伴在旁边，不在中间', 'TA 读你的记录来回应：陪你开始，累的时候帮你把今天变小。不说教，也不拿关系催你。'],
+  ['周回顾', '每周只给一个发现', '先摆事实，再给一个可以确认的调整，伙伴写一段周记。调整只影响下周起的安排。'],
+];
+function storyScreen(i) {
+  if (i === 0) return `<div class="ss ss0"><div class="ss-pad">
+      <small class="ss-k">第 1 步 · 目标</small><b class="ss-q">未来几个月，<br>你想达成什么？</b>
+      <div class="ss-wish">12 周跑完第一个 10 公里<i class="ss-caret"></i></div>
+      <small class="ss-k ss-gap">${I.spark}拆成 4 个阶段</small>
+      <ol class="ss-road">${['养成跑走节奏', '连续跑满 20 分钟', '连续跑完 5 公里', '10 公里完赛'].map((x, k) => `<li style="--k:${k}"><i>${k + 1}</i><span>${x}</span></li>`).join('')}</ol></div></div>`;
+  if (i === 1) return `<div class="ss ss1">${sky(.68)}<div class="ss-pad">
+      <div class="ss-sky-h"><span class="glass">${I.flag}第 27 天</span></div>
+      <div class="ss-big"><b>2</b><span>/ 3 · 今天</span></div>
+      <div class="ss-tasks">${[['跑走结合 25 分钟', 1], ['核心力量 3 组', 1], ['23:30 前上床', 0]].map((x, k) => `<div class="${x[1] ? 'on' : 'nx'}" style="--k:${k}"><i>${I.check}</i><span>${x[0]}</span>${x[1] ? '' : '<em>下一件</em>'}</div>`).join('')}</div></div></div>`;
+  if (i === 2) { const c = D.companions[0]; return `<div class="ss ss2"><div class="ss-pad">
+      <div class="ss-chat-h"><span class="av-wrap">${av(c, 30)}</span><b>${esc(c.name)}</b><small>在 · ${esc(c.scene)}</small></div>
+      <div class="ss-msgs"><p class="c" style="--k:0">今天还剩「核心力量 3 组」，做完就收工？</p><p class="u" style="--k:1">有点累……</p>
+        <p class="c" style="--k:2">那换成轻量版：1 组就好。不算中断。</p><div class="ss-opts" style="--k:3"><span>换成轻量版</span><span>今天休息</span></div></div></div></div>`; }
+  return `<div class="ss ss3"><div class="ss-pad">
+      <small class="ss-k">第 4 周 · 回顾</small><div class="ss-num"><b>18</b><span>/ 21 件</span></div>
+      <svg class="ss-spark" viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M4 50 C30 48 40 36 64 38 C88 40 100 24 124 22 C148 20 160 12 196 8" fill="none" stroke="url(#lineGrad)" stroke-width="2.5" stroke-linecap="round"/></svg>
+      <div class="ss-find"><small>这周的一个发现</small><p>周三、周五加班的晚上，跑步都没做成。</p></div>
+      <div class="ss-letter"><small>周记</small><p>这周你有 5 天把三件都做完了。下周那两天，我们换成快走 15 分钟。</p></div></div></div>`;
 }
 
 /* ---------- 登录 / 注册 ---------- */
@@ -169,12 +216,22 @@ function onboard() {
       <div class="ob-sum">${I.timer}<span>总共约 <b class="num" data-count="${hours}">${hours}</b> 小时的投入，方案会控制在这个范围内</span></div>
       <div class="ob-foot"><button class="btn ghost" data-a="obBack">${I.back}上一步</button><button class="btn primary lg" data-a="obGen">${I.spark}生成我的方案</button></div>`;
   } else if (st === 3) {
-    const list = ['判断目标类型，套用对应的训练与学习原则', '核算目标是否可行，定义可核对的结果', '拆成循序渐进的阶段', `排出每天${NZ(o.count)}件事`];
-    body = `<div class="gen-wrap">
-      <div class="gen-orb" aria-hidden="true"><i></i><i></i><i></i><span>${logo(48)}</span></div>
-      <h1>正在拆解你的目标</h1><p class="lead">“${esc(o.wish || '我的目标')}”</p>
-      <div class="gen-list">${list.map((x, i) => `<div class="gen-row ${UI.gen > i ? 'on' : UI.gen === i ? 'doing' : ''}"><span class="gi">${UI.gen > i ? I.check : ''}</span>${x}</div>`).join('')}</div>
-      <p class="small muted">${!S.live || AI_SRC === 'mock' ? 'AI 演示模式：按关键词套用示例方案' : '通常需要 10–30 秒，请不要关闭页面'}</p></div>`;
+    /* 目标卡向下射出光束，依次连到每个阶段节点，节点随光束到达逐个出现。
+       登录后阶段要等服务器返回：先用拆解步骤占位，返回后换成真实阶段；返回晚了，最后一个节点呼吸等待。 */
+    const caps = ['判断目标类型，套用对应原则', '核算目标是否可行，定义可核对的结果', '拆成循序渐进的阶段', `排出每天${NZ(o.count)}件事`];
+    const real = S.live ? (UI.draft ? UI.draft.plan.stages : null) : D.goals[pickGoal()].stages;
+    const N = real ? real.length : caps.length, waiting = S.live && !UI.draft && UI.gen >= N;
+    body = `<div class="gen2 ${UI.genFast ? 'fast' : ''}">
+      <h1>正在拆解你的目标</h1>
+      <p class="small muted">${!S.live || AI_SRC === 'mock' ? 'AI 演示模式：按关键词套用示例方案' : '通常需要 10–30 秒，请不要关闭页面'}</p>
+      <div class="g2-goal"><small>你的目标</small><b>“${esc(o.wish || '我的目标')}”</b><span class="g2-src" aria-hidden="true"></span></div>
+      <ol class="g2-nodes" aria-live="polite">${Array.from({ length: N }, (_, i) => {
+        const x = real && real[i];
+        return `<li class="g2-n ${UI.gen > i ? 'on' : ''} ${waiting && i === N - 1 ? 'wait' : ''}" data-key="g2-${i}"><i class="g2-beam" aria-hidden="true"><b></b></i>
+          <div class="g2-card"><span class="g2-k">${x ? `阶段 ${i + 1}` : esc(caps[i])}</span>${x
+            ? `<b data-key="g2t-${hashStr(x.title)}">${esc(x.title)}</b><small>验收：${esc(x.criterion)}</small>`
+            : '<span class="g2-sk"><i></i><i></i></span>'}</div></li>`;
+      }).join('')}</ol></div>`;
   } else if (st === 4) {
     const g = draftGoal() || demoDraft();
     const srcTag = !UI.draft || UI.draft.source === 'mock' ? '演示方案' : 'AI 方案';

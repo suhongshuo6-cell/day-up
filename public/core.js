@@ -55,6 +55,8 @@ const I = {
   menu: svgI('<path d="M4 7h16M4 12h16M4 17h10"/>'),
   quote: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 18c-1-1.2-1.5-2.6-1.5-4.2C3.5 9.6 6 6.6 9.8 5.5l.7 1.4C8 8 6.9 9.6 6.7 11.6c.5-.2 1-.3 1.5-.3 1.8 0 3.1 1.3 3.1 3.2S9.9 18 8 18H5zm9.5 0c-1-1.2-1.5-2.6-1.5-4.2 0-4.2 2.5-7.2 6.3-8.3l.7 1.4c-2.5 1.1-3.6 2.7-3.8 4.7.5-.2 1-.3 1.5-.3 1.8 0 3.1 1.3 3.1 3.2S19.4 18 17.5 18h-3z"/></svg>',
   lock: svgI('<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+  mic: svgI('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
+  shrink: svgI('<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>'),
 };
 let _lid = 0;
 function logo(size = 28) {
@@ -89,7 +91,7 @@ try { S = JSON.parse(localStorage.getItem(KEY)) || fresh(); if (!S.ob || !D.goal
 if (!D.companions.some(c => c.id === S.companionId)) S.companionId = 'natsu';
 /* 已登录的账号数据不从本机缓存恢复：先显示启动画面，等 api.js 向服务器取回 */
 if (S.live) S = { ...fresh(), live: true, view: 'boot', tab: S.tab || 'today' };
-let UI = { sheet: null, focus: null, toasts: [], palette: null, typing: false, gen: 0, demo: [false, true, false], cast: null, invite: null, revealFrom: null };
+let UI = { sheet: null, focus: null, palette: null, typing: false, gen: 0, genN: 4, demo: [false, true, false], cast: null, revealFrom: null, beams: {}, scene: 0, cdraft: '', zoomBack: null };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* 无痕模式等 */ } };
 
 const G = () => D.goals[S.goalId];
@@ -168,7 +170,12 @@ function morph(from, to) {
   if (from.nodeType !== 1) { if (from.nodeValue !== to.nodeValue) from.nodeValue = to.nodeValue; return from; }
   const fa = from.attributes, ta = to.attributes;
   for (let i = fa.length - 1; i >= 0; i--) { const n = fa[i].name; if (!to.hasAttribute(n)) from.removeAttribute(n); }
-  for (let i = 0; i < ta.length; i++) { const { name, value } = ta[i]; if (from.getAttribute(name) !== value) from.setAttribute(name, value); }
+  for (let i = 0; i < ta.length; i++) {
+    let { name, value } = ta[i];
+    // 已经滚动渐显过的元素，重绘时保留 in，避免闪一下
+    if (name === 'class' && from.classList.contains('rv') && from.classList.contains('in') && !/\bin\b/.test(value)) value += ' in';
+    if (from.getAttribute(name) !== value) from.setAttribute(name, value);
+  }
   if (from.tagName === 'INPUT' || from.tagName === 'TEXTAREA') {
     if (document.activeElement !== from) { const v = to.tagName === 'TEXTAREA' ? to.value : (to.getAttribute('value') ?? ''); if (from.value !== v) from.value = v; }
     return from;
@@ -218,15 +225,16 @@ function animateCounts(scope = document) {
   });
 }
 
-/* ---------- 粒子：完成时的一小簇光点 ---------- */
-function burst(x, y, n = 18, spread = 1) {
+/* ---------- 粒子：完成时的一小簇光点（up：从按钮位置向上飘的暖色光点） ---------- */
+function burst(x, y, n = 18, spread = 1, up = false) {
   if (reduced()) return;
   const host = document.getElementById('fx');
-  const b = document.createElement('div'); b.className = 'burst'; b.style.left = x + 'px'; b.style.top = y + 'px';
-  const cols = ['#ffb24c', '#ff7a59', '#e2557a', '#ffd88a', '#8b8cff'];
+  const b = document.createElement('div'); b.className = 'burst' + (up ? ' up' : ''); b.style.left = x + 'px'; b.style.top = y + 'px';
+  const cols = up ? ['#ffb24c', '#ff8a3d', '#ffd88a', '#ff7a59', '#ffe2a8'] : ['#ffb24c', '#ff7a59', '#e2557a', '#ffd88a', '#8b8cff'];
   for (let i = 0; i < n; i++) {
     const s = document.createElement('i');
-    const a = (Math.PI * 2 * i) / n + Math.random() * .5, r = (36 + Math.random() * 46) * spread;
+    const a = up ? -Math.PI / 2 + (Math.random() - .5) * 1.5 : (Math.PI * 2 * i) / n + Math.random() * .5;
+    const r = (up ? 54 + Math.random() * 70 : 36 + Math.random() * 46) * spread;
     s.style.setProperty('--dx', `${Math.cos(a) * r}px`); s.style.setProperty('--dy', `${Math.sin(a) * r}px`);
     s.style.setProperty('--s', (.5 + Math.random() * .8).toFixed(2));
     s.style.background = cols[i % cols.length];
@@ -234,12 +242,12 @@ function burst(x, y, n = 18, spread = 1) {
     b.appendChild(s);
   }
   host.appendChild(b);
-  setTimeout(() => b.remove(), 1100);
+  setTimeout(() => b.remove(), 1400);
 }
-function burstAt(el, n, spread) {
+function burstAt(el, n, spread, up = false) {
   if (!el) return;
   const r = el.getBoundingClientRect();
-  burst(r.left + r.width / 2, r.top + r.height / 2, n, spread);
+  burst(r.left + r.width / 2, up ? r.top + 6 : r.top + r.height / 2, n, spread, up);
 }
 
 /* ---------- 悬停：聚光、倾斜、提示 ---------- */

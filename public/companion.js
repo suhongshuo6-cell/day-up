@@ -100,8 +100,10 @@ function chatMsgs(c) {
     const next = list[i + 1], groupEnd = !next || next.f !== m.f || next.card || next.opts || (next.at && m.at && Date.parse(next.at) - Date.parse(m.at) > 40 * 60000);
     const tag = m.f === 'c' && (m.kind === 'invite' || m.src) ? `<div class="msg-tag" data-key="tg-${key}">${m.kind === 'invite' ? `${I.spark}${esc(m.src === '初次见面' ? '初次见面' : '主动找你')}` : esc(m.src)}</div>` : '';
     out.push(tag + parts.map((p, j) => {
-      const last = j === parts.length - 1 && groupEnd, dd = fresh ? ` style="--d:${k++}"` : '';
-      return `<div class="msg ${m.f} ${fresh ? 'fresh' : ''} ${last ? 'tail' : ''}" data-key="${key}-${j}"${dd}>${m.f === 'c' ? `<span class="msg-av">${last ? av(c, 30) : ''}</span>` : ''}<div class="bub">${esc(p)}</div></div>`;
+      const last = j === parts.length - 1 && groupEnd, kk = k, dd = fresh ? ` style="--d:${k++}"` : '';
+      // 伙伴新来的话逐字浮现，像被说出来；旧消息直接显示
+      const txt = fresh && m.f === 'c' ? speakHTML(p, { delay: kk * 520 + 160, total: 1300 }) : esc(p);
+      return `<div class="msg ${m.f} ${fresh ? 'fresh' : ''} ${last ? 'tail' : ''}" data-key="${key}-${j}"${dd}>${m.f === 'c' ? `<span class="msg-av">${last ? av(c, 30) : ''}</span>` : ''}<div class="bub">${txt}</div></div>`;
     }).join(''));
   });
   return out.join('');
@@ -123,18 +125,18 @@ function pageChat() {
   const unlocked = c.secrets.map((t, i) => b.level >= LOCKS[i]);
   return `<section class="page chat" data-key="p-chat">
     <div class="chat-layout">
-      <div class="chat-main card">
+      <div class="chat-main card" data-key="chat-main">
         <header class="chat-head"><span class="av-wrap live">${av(c, 42)}</span>
           <div class="ch-b"><b>${esc(c.name)}</b><small><i class="online"></i>在 · ${esc(c.scene)} · ${esc(S.rel)}</small></div>
           <button class="btn xs ghost" data-a="castOpen">${I.swap}换伙伴</button>
           <button class="icon-btn" data-a="castOpen" aria-label="伙伴设置">${I.gear}</button></header>
         <button class="chat-ctx" data-a="tab" data-v="today"><span class="mini-ring">${ring(list, { size: 26, stroke: 14, gap: 22 })}</span>
           <span>今天 <b>${dc}/${act.length}</b>${nt ? ` · 下一件：${esc(nt.title)}` : S.mode === 'rest' ? ' · 休息日' : ' · 都完成了'}</span>${I.chev}</button>
-        <div class="msgs" id="msgs">${chatMsgs(c)}${UI.typing ? `<div class="msg c typing tail" data-key="typing"><span class="msg-av">${av(c, 30)}</span><div class="bub"><i></i><i></i><i></i></div></div>` : ''}</div>
+        <div class="msgs" id="msgs">${chatMsgs(c)}${UI.typing ? `<div class="msg c typing tail" data-key="typing" aria-label="${esc(c.name)}正在输入"><span class="msg-av">${av(c, 30)}</span><div class="bub wave" aria-hidden="true">${'<i></i>'.repeat(16)}</div></div>` : ''}</div>
         <footer class="chat-foot">
           <div class="qr">${nt ? '<button class="pill-btn" data-a="say" data-v="start">陪我开始下一件</button>' : ''}
             <button class="pill-btn" data-a="say" data-v="tired">今天有点累</button><button class="pill-btn" data-a="say" data-v="stuck">我卡住了</button><button class="pill-btn" data-a="say" data-v="chat">只想聊聊</button></div>
-          <form class="composer" data-form="chat"><input name="m" placeholder="和${esc(c.name)}说点什么…" autocomplete="off" aria-label="消息" ${UI.typing ? 'disabled' : ''}><button type="submit" class="send" aria-label="发送">${I.send}</button></form>
+          <form class="composer" data-form="chat"><input name="m" data-in="cdraft" value="${esc(UI.cdraft || '')}" placeholder="${Voice.active() === 'cdraft' ? '在听，说吧…' : `和${esc(c.name)}说点什么…`}" autocomplete="off" aria-label="消息" ${UI.typing ? 'disabled' : ''}>${Voice.button('cdraft')}<button type="submit" class="send" aria-label="发送">${I.send}</button></form>
         </footer>
       </div>
       <aside class="chat-side">
@@ -150,26 +152,21 @@ function pageChat() {
           <ul class="secrets">${c.secrets.map((t, i) => unlocked[i] ? `<li class="open">${esc(t)}</li>` : `<li class="lock">${I.lock || ''}<span>羁绊到「${['', '', '熟悉', '默契', '信赖'][LOCKS[i]]}」解锁</span></li>`).join('')}</ul></article>
         <article class="card cmp-sec" data-key="mem"><div class="cmp-h"><b>${esc(c.name)}记得的事</b>
           <label class="sw"><input type="checkbox" data-a="memToggle" ${S.memoryOn ? 'checked' : ''}><i></i><span>${S.memoryOn ? '已允许' : '已关闭'}</span></label></div>
+          ${safeBadge()}
           <p class="cmp-sub">只有你写下的事，伙伴才会记住。所有伙伴共用，随时可以删。</p>
           ${(S.memories || []).length ? `<ul class="mems">${S.memories.map(m => `<li data-key="mem-${m.id}"><span>${esc(m.text)}</span><button class="icon-btn xs" data-a="memDel" data-v="${m.id}" aria-label="删除这条">${I.x}</button></li>`).join('')}</ul>` : '<p class="cmp-empty">还没有。比如：“周三周五常加班”“不喜欢早起”。</p>'}
           <form class="mem-add" data-form="mem"><input name="m" maxlength="80" placeholder="让${esc(c.name)}记住一件事…" autocomplete="off" aria-label="要记住的事"><button type="submit" class="btn xs soft">记住</button></form>
         </article>
-        <p class="side-note">伙伴只读取你的目标、记录和你允许记住的事。没完成不会被冷落，也不会用关系催你。</p>
+        <div class="side-note">${safeBadge('只发今天的计划和对话 · 不发邮箱与账号')}<p>伙伴只读取你的目标、记录和你允许记住的事。没完成不会被冷落，也不会用关系催你。</p></div>
       </aside>
     </div>
   </section>`;
 }
 
-/* ---------- 主动消息 ---------- */
-function inviteView() {
-  const v = UI.invite; if (!v || (S.view === 'app' && S.tab === 'chat')) return '';
-  const c = C();
-  return `<div class="invite ${v.out ? 'out' : ''}" data-key="invite-${v.id}" role="status" style="--acc:${c.accent};--tint:${c.tint}">
-    <span class="iv-av">${av(c, 44)}</span>
-    <div class="iv-b"><div class="iv-h"><b>${esc(c.name)}</b><small>刚刚 · 主动找你</small></div><p>${esc(v.text.replace(/\n+/g, ' '))}</p>
-      <div class="iv-a"><button class="btn xs primary" data-a="inviteReply">回复</button><button class="btn xs ghost" data-a="inviteLater">稍后</button></div></div>
-  </div>`;
-}
+/* ---------- 安心徽标：隐私被看见 ---------- */
+const safeBadge = (t = '仅你可见 · 可随时删除') => `<span class="safe">${I.lock}<span>${esc(t)}</span></span>`;
+
+/* ---------- 主动消息（显示在晨光岛里，见 app.js 的 invite） ---------- */
 const unread = () => (S.chat || []).filter(m => m.f === 'c' && m.kind === 'invite' && m.at && Date.parse(m.at) > (S.seenAt || 0)).length;
 
 let inviteBusy = false;
@@ -178,7 +175,7 @@ async function checkin() {
   inviteBusy = true;
   try {
     const d = await API.req('POST', '/api/companion/checkin', {});
-    if (pending === 0) { applyServer(d); if (d.invite) UI.invite = { id: Date.now(), text: d.invite.text }; render(); }
+    if (pending === 0) { applyServer(d); render(); if (d.invite) invite(d.invite.text); }
   } catch (e) { /* 主动消息失败不打扰用户 */ }
   inviteBusy = false;
 }
@@ -204,8 +201,6 @@ document.addEventListener('DOMContentLoaded', () => Object.assign(ACTIONS, {
     render();
     toast(changed ? `${C().name}：${C().lines.greet(USER)}` : '已保存', C());
   },
-  inviteReply: () => { UI.invite = null; go('chat'); },
-  inviteLater: () => { if (!UI.invite) return; UI.invite.out = true; renderLayers(); setTimeout(() => { UI.invite = null; renderLayers(); }, reduced() ? 0 : 220); },
   memToggle: () => { S.memoryOn = !S.memoryOn; render(); if (S.live) push('PUT', '/api/companion', { memoryOn: S.memoryOn }); },
   memDel: v => { S.memories = (S.memories || []).filter(m => m.id !== v); render(); if (S.live) push('DELETE', `/api/memories/${v}`); },
 }));

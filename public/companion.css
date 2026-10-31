@@ -165,18 +165,14 @@
 .daymark { align-self: center; font-size: 11.5px; color: var(--ink-3); margin: 10px 0 4px; }
 .chip.new { background: color-mix(in oklab, var(--rose) 12%, transparent); color: var(--rose); }
 
-/* ---------- 主动消息 ---------- */
-.invite { position: fixed; right: 24px; bottom: 24px; z-index: 55; display: flex; gap: 12px; width: min(360px, calc(100vw - 32px)); padding: 14px 16px; border-radius: 20px; background: var(--card-glass); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); border: 1px solid var(--line); box-shadow: var(--sh-3); animation: ivIn .6s var(--spring) both; }
-.invite::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(80% 120% at 0% 0%, color-mix(in oklab, var(--acc) 16%, transparent), transparent 60%); pointer-events: none; }
-.invite.out { animation: ivOut .22s var(--ease) both; }
-@keyframes ivIn { from { opacity: 0; transform: translateY(24px) scale(.96); } }
-@keyframes ivOut { to { opacity: 0; transform: translateY(12px); } }
-.iv-av { display: grid; flex: none; height: max-content; border-radius: 50%; box-shadow: 0 0 0 3px var(--card), 0 0 0 5px color-mix(in oklab, var(--acc) 40%, transparent); }
-.iv-b { position: relative; flex: 1; min-width: 0; }
-.iv-h { display: flex; align-items: baseline; gap: 8px; }
-.iv-h small { font-size: 11.5px; color: var(--ink-3); }
-.iv-b p { margin-top: 4px; font-size: 13.5px; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.iv-a { display: flex; gap: 6px; margin-top: 10px; }
+/* ---------- 正在输入：一条很细的声波 ---------- */
+.typing .bub.wave { display: flex; align-items: center; gap: 2.5px; height: 44px; padding: 0 16px; }
+.bub.wave i { width: 2px; height: 18px; border-radius: 2px; background: linear-gradient(var(--violet), var(--rose) 50%, var(--sun)); opacity: .75; transform: scaleY(.18); animation: wv 1.15s ease-in-out infinite; }
+.bub.wave i:nth-child(4n+1) { animation-delay: -.1s; } .bub.wave i:nth-child(4n+2) { animation-delay: -.42s; }
+.bub.wave i:nth-child(4n+3) { animation-delay: -.7s; } .bub.wave i:nth-child(4n) { animation-delay: -.25s; }
+.bub.wave i:nth-child(3n) { animation-duration: .9s; } .bub.wave i:nth-child(5n) { animation-duration: 1.4s; }
+.side-note { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.cmp-sec .safe { margin: -2px 0 8px; }
 
 /* ---------- 深色 ---------- */
 :root[data-theme="dark"] .cs-name, :root[data-theme="dark"] .cs-line { color: #15131c; }
@@ -206,10 +202,11 @@
   .cr-cta { position: sticky; bottom: 0; padding: 12px 0; background: var(--card); }
   .cr-cta .btn { flex: 1; }
   .chat-side { grid-template-columns: minmax(0, 1fr); }
-  .invite { right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cs-sky i, .cs-art, .invite, .exm, .msg.fresh { animation: none !important; }
+  .cs-sky i, .cs-art, .exm { animation: none !important; }
+  .msg.fresh { animation: fadeIn .3s both !important; }
+  .bub.wave i { transform: scaleY(.5); }
 }
 
 /* 浮层里一屏看全：舞台和面板跟随视口高度，面板内部滚动 */
