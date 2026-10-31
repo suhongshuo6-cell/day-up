@@ -54,7 +54,14 @@ function morphFrom(el, r0) {
 /* ---------- 逐字浮现：每个字从轻微模糊、略微下移变清晰 ----------
    中文按字、英文和数字按词拆开；整句最多 total 毫秒走完。以后接流式输出时，新到的片段也可以直接用它。 */
 function speakHTML(text, { delay = 0, total = 1500, step = 32 } = {}) {
-  const parts = String(text).match(/[A-Za-z0-9'’.,:%+\-/]+|\s+|./gsu) || [];
+  // 中文标点不能出现在行首（或开引号留在行尾）：把闭合标点并到前一个字、开引号并到后一个字，每个片段都是 inline-block
+  const parts = (String(text).match(/[A-Za-z0-9'’.,:%+\-/]+|\s+|./gsu) || []).reduce((a, p) => {
+    const last = a[a.length - 1];
+    if (last != null && /^[，。、；：！？」』）》…”’·\])]+$/u.test(p) && last.trim()) a[a.length - 1] = last + p;
+    else if (last != null && /[「『（《“‘\[(]$/u.test(last) && p.trim()) a[a.length - 1] = last + p;
+    else a.push(p);
+    return a;
+  }, []);
   const n = parts.filter(p => p.trim()).length;
   const s = Math.max(8, Math.min(step, total / Math.max(1, n)));
   let k = 0;
@@ -112,4 +119,55 @@ function observeLanding() {
     }), { rootMargin: '-45% 0px -45% 0px' });
     steps.forEach(s => storyIO.observe(s));
   }
+}
+
+/* ---------- 指针跟随：主卡随指针轻微倾斜，天空里的星星、太阳按不同深度视差 ----------
+   只写 rotate 属性和 --px/--py 变量，不碰 transform，进场动画照常；触屏和减少动态效果时不启用。 */
+(() => {
+  const fine = matchMedia('(hover: hover) and (pointer: fine)');
+  let cur = null, raf = 0, last = null;
+  const reset = el => { el.classList.remove('tilting'); el.style.rotate = ''; el.style.removeProperty('--px'); el.style.removeProperty('--py'); };
+  document.addEventListener('pointermove', e => {
+    if (!fine.matches || reduced() || e.pointerType !== 'mouse') return;
+    const el = e.target.closest && e.target.closest('[data-tilt]');
+    if (el !== cur) { if (cur) reset(cur); cur = el; }
+    if (!el) return;
+    last = e;
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0; if (!cur || !last) return;
+      const r = cur.getBoundingClientRect();
+      const nx = Math.max(-1, Math.min(1, (last.clientX - r.left) / r.width * 2 - 1)), ny = Math.max(-1, Math.min(1, (last.clientY - r.top) / r.height * 2 - 1));
+      const mag = Math.hypot(nx, ny);
+      cur.classList.add('tilting');
+      // 大卡片倾斜角度要小：宽 700px 左右时最多约 1.6°
+      cur.style.rotate = mag < .01 ? '' : `${(-ny).toFixed(3)} ${nx.toFixed(3)} 0 ${(mag * Math.min(2.2, 1100 / r.width)).toFixed(2)}deg`;
+      cur.style.setProperty('--px', nx.toFixed(3)); cur.style.setProperty('--py', ny.toFixed(3));
+    });
+  }, { passive: true });
+  document.addEventListener('pointerleave', () => { if (cur) reset(cur); cur = null; });
+  addEventListener('blur', () => { if (cur) reset(cur); cur = null; });
+})();
+
+/* ---------- 滚动到才进场：首屏以下的卡片先停在进场动画的第一帧，滚到视口里再播放 ----------
+   只处理新插入的节点（增量更新保留的旧节点不会重播）。脚本出错或浏览器不支持时，动画照常直接播放，内容不会一直隐藏。 */
+let tileIO = null;
+function revealTiles(root) {
+  if (!('IntersectionObserver' in window) || reduced()) return;
+  tileIO = tileIO || new IntersectionObserver(es => {
+    let k = 0;
+    es.forEach(en => {
+      if (!en.isIntersecting) return;
+      const el = en.target; tileIO.unobserve(el);
+      el.style.animationDelay = `${k++ * 70}ms`;
+      el.style.animationPlayState = '';
+    });
+  }, { rootMargin: '0px 0px -8% 0px' });
+  root.querySelectorAll('.bento > *, .b-tasks > .task, .b-kpis > .kpi').forEach(el => {
+    if (el._rv) return; el._rv = 1;
+    if (el.classList.contains('b-tasks') || el.classList.contains('b-kpis')) return;
+    if (el.getBoundingClientRect().top < innerHeight * .96) return;
+    el.style.animationPlayState = 'paused';
+    tileIO.observe(el);
+  });
 }

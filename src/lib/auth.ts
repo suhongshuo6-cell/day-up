@@ -7,9 +7,9 @@ const COOKIE = "du_session";
 const SESSION_DAYS = 30;
 const ITER = 100_000; // Workers 的 PBKDF2 上限
 
-const b64u = (buf: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+export const b64u = (buf: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const fromB64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), ch => ch.charCodeAt(0));
-async function sha256(s: string) { return b64u(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))); }
+export async function sha256(s: string) { return b64u(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))); }
 
 export async function hashPassword(password: string, salt?: string) {
   const saltBytes = salt ? fromB64u(salt) : crypto.getRandomValues(new Uint8Array(16));
@@ -38,9 +38,17 @@ export async function destroySession(c: Ctx) {
   deleteCookie(c, COOKIE, { path: "/" });
 }
 
-export type UserRow = { id: string; email: string; name: string; tz: string; companion_id: string; rel: string; remind: string; personality: string | null; memory_on: number };
-export const USER_COLS = "u.id,u.email,u.name,u.tz,u.companion_id,u.rel,u.remind,u.personality,u.memory_on";
-export const toUser = (r: UserRow): AppUser => ({ id: r.id, email: r.email, name: r.name, tz: r.tz, companionId: r.companion_id, rel: r.rel, remind: r.remind, personality: r.personality, memoryOn: !!r.memory_on });
+export type UserRow = { id: string; email: string; name: string; tz: string; companion_id: string; rel: string; remind: string; personality: string | null; memory_on: number; created_at: string; adult_at: string | null; quiet_date: string | null };
+export const USER_COLS = "u.id,u.email,u.name,u.tz,u.companion_id,u.rel,u.remind,u.personality,u.memory_on,u.created_at,u.adult_at,u.quiet_date";
+/** 恋人、反差浪漫只给确认过已满 18 岁的账号；没确认过的按朋友、角色默认性格相处。 */
+export const ROMANCE_PERSONALITY = "intense";
+export const toUser = (r: UserRow): AppUser => ({
+  id: r.id, email: r.email, name: r.name, tz: r.tz, companionId: r.companion_id,
+  rel: r.rel === "恋人" && !r.adult_at ? "朋友" : r.rel, remind: r.remind,
+  personality: r.personality === ROMANCE_PERSONALITY && !r.adult_at ? null : r.personality, memoryOn: !!r.memory_on,
+  createdAt: r.created_at, adult: !!r.adult_at, quietDate: r.quiet_date,
+});
+export const loadUser = async (db: D1Database, id: string) => toUser((await db.prepare(`SELECT ${USER_COLS} FROM users u WHERE u.id=?`).bind(id).first<UserRow>())!);
 
 export async function currentUser(c: Ctx): Promise<AppUser | null> {
   const token = getCookie(c, COOKIE); if (!token) return null;

@@ -20,10 +20,10 @@ const API = {
 /** 把服务端视图写进前端状态。goal 的字段与 data.js 里的示例目标一致，页面模板无需区分来源。 */
 function applyServer(d, { enter = false } = {}) {
   if (!d || !d.user) return;
-  ME = d.user; USER = d.user.name; AI_SRC = d.aiSource || 'mock';
+  ME = d.user; USER = d.user.name; AI_SRC = d.aiSource || 'mock'; if (enter) UI.past = undefined;
   CAL = d.cal; TODAY = d.cal.todayIdx; DATES = d.cal.dates;
   if (!S.live) { const keepView = S.view, keepTab = S.tab; S = fresh('run10k', keepView); S.tab = keepTab; }
-  S.live = true;
+  S.live = true; S.adult = !!d.user.adult;
   const cp = d.companion;
   S.companionId = cp.id; S.rel = cp.rel; S.remind = cp.remind; S.memoryOn = cp.memoryOn; S.bond = cp.bond; S.memories = cp.memories;
   S.personality = cp.personality === C(cp.id).personality ? null : cp.personality;
@@ -32,7 +32,7 @@ function applyServer(d, { enter = false } = {}) {
   if (d.goal) {
     D.goals.live = d.goal; S.goalId = 'live';
     S.tasks = d.taskState; S.mode = d.mode; S.chat = d.chat.length ? d.chat : null;
-    S.adopted = d.adopted; S.adjusted = d.adjusted; S.stageDone = false; S.extra = {};
+    S.adopted = d.adopted; S.adjusted = d.adjusted; S.stageDone = false; S.extra = {}; S.rhythm = d.rhythm || null;
     if (S.selDay > 6) S.selDay = TODAY;
     if (enter) S.view = 'app';
   } else {
@@ -126,6 +126,7 @@ Object.assign(ACTIONS, {
     AI_SRC = d.aiSource || 'mock';
     if (d.user) applyServer(d, { enter: S.view === 'boot' || S.view === 'app' });
     else if (S.live || S.view === 'boot') { S = fresh(); }
+    track('app_open', { live: !!d.user });
     render();
     if (d.user && d.goal) setTimeout(checkin, 2500);
   } catch (e) { if (S.live || S.view === 'boot') { S = fresh(); render(); } }

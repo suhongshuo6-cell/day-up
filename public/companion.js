@@ -2,7 +2,10 @@
 'use strict';
 
 const RELS = [['朋友', '像熟悉的朋友那样相处，不用亲昵称呼。'], ['恋人', '虚构的恋爱向陪伴：温柔、有分寸，随时可以改回朋友。'], ['教练', '更直接、讲方法，但不施压、不说教。']];
-const INITS = [['安静', '只在你找 TA 时回应，不会主动发消息。'], ['适度', '每天最多主动 2 次：早上打个招呼，傍晚还有事没做时提醒一句。'], ['活跃', '每天最多 3 次，下午也会找你聊两句。23 点到 7 点不打扰。']];
+const INITS = [['安静', '只在你找 TA 时回应，不会主动发消息。'], ['适度', '每天最多主动 2 次：早上打个招呼，傍晚还有事没做时提醒一句。打开 Day UP 时生效，不推送通知。'], ['活跃', '每天最多 3 次，下午也会找你聊两句。23 点到 7 点不打扰。打开 Day UP 时生效，不推送通知。']];
+/** 恋人关系和“反差浪漫”只对确认已满 18 岁的用户开放 */
+const ROMANCE = 'intense';
+const needAdult = cv => !S.adult && (cv.rel === '恋人' || cv.personality === ROMANCE);
 const persLabel = id => (D.PERSONALITIES.find(p => p.id === id) || {}).label || '';
 const LOCKS = [2, 3, 4];
 
@@ -18,7 +21,7 @@ function castView(embedded = false) {
   const list = D.companions.filter(x => cv.filter === 'all' || x.gender === cv.filter);
   const n = g => D.companions.filter(x => g === 'all' || x.gender === g).length;
   const ex = c.examples[cv.ex] || c.examples[0];
-  const seg = (k, opts, act) => { const i = Math.max(0, opts.findIndex(o => o[0] === cv[k])); return `<div class="seg sm" style="--i:${i};--n:${opts.length}"><i class="seg-ind"></i>${opts.map(o => `<button class="${cv[k] === o[0] ? 'on' : ''}" data-a="${act}" data-v="${o[0]}">${o[0]}</button>`).join('')}</div><p class="cp-note">${esc((opts.find(o => o[0] === cv[k]) || opts[0])[1])}</p>`; };
+  const seg = (k, opts, act) => { const i = Math.max(0, opts.findIndex(o => o[0] === cv[k])); return `<div class="seg sm" style="--i:${i};--n:${opts.length}"><i class="seg-ind"></i>${opts.map(o => `<button class="${cv[k] === o[0] ? 'on' : ''}" data-a="${act}" data-v="${o[0]}">${o[0]}${o[0] === '恋人' && !S.adult ? '<sup class="r18">18+</sup>' : ''}</button>`).join('')}</div><p class="cp-note">${esc((opts.find(o => o[0] === cv[k]) || opts[0])[1])}</p>`; };
   const scene = AV.scene(c);
   const isOb = cv.from === 'onboard';
   return `<div class="cast ${embedded ? 'embedded' : 'layer'} ${cv.out ? 'out' : ''}" data-key="cast" role="${embedded ? 'region' : 'dialog'}" aria-label="选择伙伴" style="--acc:${c.accent};--tint:${c.tint}">
@@ -45,9 +48,10 @@ function castView(embedded = false) {
         <aside class="cast-panel">
           <div class="cp-h"><h3>性格与相处</h3><p>先认识，再靠近。之后随时可以在伙伴页修改。</p></div>
           <div class="cp-sec"><div class="cp-k">性格底色</div>
-            <div class="pers-grid">${D.PERSONALITIES.map(x => `<button class="pers ${cv.personality === x.id ? 'on' : ''}" data-a="castPers" data-v="${x.id}" aria-pressed="${cv.personality === x.id}"><span>${esc(x.label)}${x.id === c.personality ? '<em>默认</em>' : ''}</span>${cv.personality === x.id ? I.check : ''}</button>`).join('')}</div>
+            <div class="pers-grid">${D.PERSONALITIES.map(x => `<button class="pers ${cv.personality === x.id ? 'on' : ''}" data-a="castPers" data-v="${x.id}" aria-pressed="${cv.personality === x.id}"><span>${esc(x.label)}${x.id === c.personality ? '<em>默认</em>' : ''}${x.id === ROMANCE && !S.adult ? '<sup class="r18">18+</sup>' : ''}</span>${cv.personality === x.id ? I.check : ''}</button>`).join('')}</div>
             <p class="cp-note">${esc(p.description)}</p></div>
           <div class="cp-sec"><div class="cp-k">相处方式</div>${seg('rel', RELS, 'castRel')}</div>
+          ${needAdult(cv) ? `<label class="adult-ok ${cv.adultOk ? 'on' : ''}" data-key="adult"><input type="checkbox" data-a="castAdult" ${cv.adultOk ? 'checked' : ''}><span><b>我已年满 18 周岁</b>恋人关系和「反差浪漫」只对成年用户开放。内容仍然有分寸，不涉及性内容，随时可以改回。</span></label>` : ''}
           <div class="cp-sec"><div class="cp-k">主动程度</div>${seg('remind', INITS, 'castInit')}</div>
           <div class="cp-sec"><div class="cp-k">听听相处的感觉<span>取自角色设定的对话示例</span></div>
             <div class="ex-tabs">${c.examples.map((e, i) => `<button class="${cv.ex === i ? 'on' : ''}" data-a="castEx" data-v="${i}">示例 ${i + 1}</button>`).join('')}</div>
@@ -96,15 +100,17 @@ function chatMsgs(c) {
     }
     if (m.opts) { out.push(`<div class="msg-opts ${fresh ? 'fresh' : ''}" data-key="${key}"${d}>${m.opts.map(o => `<button class="pill-btn" data-a="${o[0]}" data-v="${o[1]}">${o[2]}</button>`).join('')}</div>`); return; }
     if (!m.t) return;
+    if (m.kind === 'safety') { out.push(safetyMsg(m, key)); return; }
     const parts = m.f === 'c' ? m.t.split(/\n+/).map(x => x.trim()).filter(Boolean) : [m.t];
     const next = list[i + 1], groupEnd = !next || next.f !== m.f || next.card || next.opts || (next.at && m.at && Date.parse(next.at) - Date.parse(m.at) > 40 * 60000);
-    const tag = m.f === 'c' && (m.kind === 'invite' || m.src) ? `<div class="msg-tag" data-key="tg-${key}">${m.kind === 'invite' ? `${I.spark}${esc(m.src === '初次见面' ? '初次见面' : '主动找你')}` : esc(m.src)}</div>` : '';
+    const tag = m.f === 'c' && (m.kind === 'invite' || m.src) ? `<div class="msg-tag" data-key="tg-${key}">${m.kind === 'invite' ? `${I.spark}${esc(m.src === '初次见面' ? '初次见面' : '主动找你')}` : esc(srcLabel(m.src))}</div>` : '';
     out.push(tag + parts.map((p, j) => {
       const last = j === parts.length - 1 && groupEnd, kk = k, dd = fresh ? ` style="--d:${k++}"` : '';
       // 伙伴新来的话逐字浮现，像被说出来；旧消息直接显示
       const txt = fresh && m.f === 'c' ? speakHTML(p, { delay: kk * 520 + 160, total: 1300 }) : esc(p);
-      return `<div class="msg ${m.f} ${fresh ? 'fresh' : ''} ${last ? 'tail' : ''}" data-key="${key}-${j}"${dd}>${m.f === 'c' ? `<span class="msg-av">${last ? av(c, 30) : ''}</span>` : ''}<div class="bub">${txt}</div></div>`;
-    }).join(''));
+      const fb = m.f === 'c' && j === parts.length - 1 ? fbButton(m, key) : '';
+      return `<div class="msg ${m.f} ${fresh ? 'fresh' : ''} ${last ? 'tail' : ''}" data-key="${key}-${j}"${m.f === 'c' ? ` data-fb="${key}"` : ''}${dd}>${m.f === 'c' ? `<span class="msg-av">${last ? av(c, 30) : ''}</span>` : ''}<div class="bub">${txt}</div>${fb}</div>`;
+    }).join('') + (m.f === 'c' ? fbMenu(key) : ''));
   });
   return out.join('');
 }
@@ -197,8 +203,10 @@ document.addEventListener('DOMContentLoaded', () => Object.assign(ACTIONS, {
   castInit: v => { UI.cast.remind = v; S.view === 'onboard' ? render() : renderLayers(); },
   castEx: v => { UI.cast.ex = +v; S.view === 'onboard' ? render() : renderLayers(); },
   castFilter: v => { UI.cast.filter = v; S.view === 'onboard' ? render() : renderLayers(); },
+  castAdult: () => { UI.cast.adultOk = !UI.cast.adultOk; S.view === 'onboard' ? render() : renderLayers(); },
   castSave: () => {
     const cv = UI.cast, changed = cv.pick !== S.companionId;
+    if (needAdult(cv) && !cv.adultOk) return toast('请先确认已年满 18 周岁，或换一种相处方式', 'err');
     applyCast(cv);
     ACTIONS.castClose();
     if (changed) { S.chat = null; S.lastLine = null; S.tab = 'chat'; }
@@ -213,7 +221,9 @@ function applyCast(cv) {
   const c = D.companions.find(x => x.id === cv.pick);
   S.companionId = cv.pick; S.rel = cv.rel; S.remind = cv.remind;
   S.personality = cv.personality === c.personality ? null : cv.personality;
-  if (S.live) push('PUT', '/api/companion', { companionId: cv.pick, rel: cv.rel, remind: cv.remind, personality: S.personality });
+  const confirmAdult = needAdult(cv) && !!cv.adultOk;
+  if (confirmAdult) S.adult = true;
+  if (S.live) push('PUT', '/api/companion', { companionId: cv.pick, rel: cv.rel, remind: cv.remind, personality: S.personality, ...(confirmAdult ? { confirmAdult: true } : {}) });
 }
 function addMemory(text) {
   if (!S.live) { S.memories = [{ id: `m${Date.now()}`, text }, ...(S.memories || [])]; render(); toast(`${C().name}记住了`, C()); return; }

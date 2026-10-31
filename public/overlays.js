@@ -20,6 +20,7 @@ const chipBtns = (opts, cur, action, k = '') => `<div class="chips">${opts.map(o
 
 function sheetBody() {
   const sh = UI.sheet, c = C();
+  if (sh.type === 'week') return weekSheet(sh);
   if (sh.type === 'task') {
     const t = T(sh.id), stg = curStage();
     let ctrl = '';
@@ -126,25 +127,37 @@ function sheetBody() {
   return '';
 }
 
-/* ---------- 专注计时：计时推进，天色同步变亮 ---------- */
+/* ---------- 专注计时：计时推进，天色同步变亮 ----------
+   伙伴在开始、过半、最后一分钟各说一句（可以关掉）；“先做 2 分钟”到点后问继续还是到这就好。 */
+const cueOff = () => { try { return localStorage.getItem('du-cue') === '0'; } catch (e) { return false; } };
+function focusCue(f, t, c, left, total, fin) {
+  if (fin) return ['done', c.lines.done(t.title)];
+  if (f.ask) return ['ask', '两分钟到了。想继续就接着来，到这就好也完全算数。'];
+  if (f.two) return ['two', '就两分钟，做到哪算哪。开始了就是赢。'];
+  if (left <= 60 && total > 120) return ['last', '最后一分钟，慢慢收个尾。'];
+  if (f.el >= total / 2) return ['half', '过半了，按现在的节奏走就好。'];
+  return ['start', c.voice.start];
+}
 function focusView() {
   const f = UI.focus, t = T(f.id), c = C();
-  const total = t.target * 60, left = Math.max(0, total - f.el), fin = left === 0, p = Math.min(1, f.el / total);
+  // 天色按整件的进度变亮：先做 2 分钟时只亮一点点
+  const total = focusTotal(f), left = Math.max(0, total - f.el), fin = left === 0 && !f.two, p = Math.min(1, f.el / (t.target * 60));
   const mm = String(Math.floor(left / 60)).padStart(2, '0'), ss = String(Math.floor(left % 60)).padStart(2, '0');
   const r = 128, C0 = 2 * Math.PI * r;
   return `<div class="focus ${f.run && !fin ? 'running' : ''} ${fin ? 'fin' : ''} ${f.out ? 'out' : ''} ${f.vt ? 'no-in' : ''}" data-key="focus" role="dialog" aria-modal="true" aria-label="专注计时">
     ${sky(.08 + p * .92)}
     <header class="f-top"><button class="btn glass-btn sm" data-a="fCancel">${I.x}放弃</button><span class="f-k">第 ${t.idx} 件 · ${t.light ? '轻量版' : '原计划'}</span>
-      <div class="f-act">${fin ? '' : `<button class="btn glass-btn sm" data-a="fMin" aria-label="收起到顶部，计时继续">${I.shrink}收起</button>`}<button class="btn glass-btn sm" data-a="fSpeed">${f.speed > 1 ? '恢复正常速度' : '演示：快进 ×60'}</button></div></header>
+      <div class="f-act"><button class="btn glass-btn sm f-cue ${cueOff() ? '' : 'on'}" data-a="fCue" aria-pressed="${!cueOff()}" aria-label="伙伴提示">${I.chat}<span>提示${cueOff() ? '关' : '开'}</span></button>${fin || f.ask ? '' : `<button class="btn glass-btn sm" data-a="fMin" aria-label="收起到顶部，计时继续">${I.shrink}收起</button>`}${S.live ? '' : `<button class="btn glass-btn sm" data-a="fSpeed">${f.speed > 1 ? '恢复正常速度' : '演示：快进 ×60'}</button>`}</div></header>
     <div class="f-center">
-      <small>${fin ? '完成' : f.run ? '专注中' : '已暂停'}</small><h2>${esc(t.title)}</h2>
+      <small>${fin ? '完成' : f.ask ? '两分钟到了' : f.two ? '先做 2 分钟' : f.run ? '专注中' : '已暂停'}</small><h2>${esc(t.title)}</h2>
       <div class="f-ring"><svg viewBox="0 0 280 280" aria-hidden="true"><circle cx="140" cy="140" r="${r}" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="4"/>
         <circle cx="140" cy="140" r="${r}" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(C0 * p).toFixed(1)} ${C0.toFixed(1)}" transform="rotate(-90 140 140)" class="f-arc"/></svg>
-        <div class="f-time"><b class="num">${fin ? '完成' : `${mm}:${ss}`}</b><span>${fin ? `${t.target} 分钟` : `已进行 ${Math.floor(f.el / 60)} 分钟 / ${t.target}`}</span></div></div>
-      <div class="f-ctrl">${fin ? `<button class="btn light lg" data-a="fEnd">${I.check}记录并返回</button>`
+        <div class="f-time"><b class="num">${fin ? '完成' : f.ask ? '2:00' : `${mm}:${ss}`}</b><span>${fin ? `${t.target} 分钟` : f.two ? `先做 2 分钟 · 整件 ${t.target} 分钟` : `已进行 ${Math.floor(f.el / 60)} 分钟 / ${t.target}`}</span></div></div>
+      <div class="f-ctrl" data-key="fc-${f.ask ? 'ask' : fin ? 'fin' : 'run'}">${fin ? `<button class="btn light lg" data-a="fEnd">${I.check}记录并返回</button>`
+        : f.ask ? `<button class="btn light lg" data-a="fGoOn">${I.play}继续，做完整件</button><button class="btn glass-btn lg" data-a="fEnd">到这就好</button>`
         : `<button class="btn glass-btn lg" data-a="fToggle">${f.run ? `${I.pause}暂停` : `${I.play}继续`}</button><button class="btn light lg" data-a="fEnd">结束并记录</button>`}</div>
     </div>
-    <div class="f-buddy" data-key="fb-${fin ? 1 : 0}"><span class="av-wrap">${av(c, 32)}</span><p>${speakHTML(fin ? c.lines.done(t.title) : c.voice.start, { delay: 700 })}</p></div>
+    ${(() => { const [ph, line] = focusCue(f, t, c, left, total, fin); return cueOff() && ph !== 'ask' ? '' : `<div class="f-buddy" data-key="fb-${ph}"><span class="av-wrap">${av(c, 32)}</span><p>${speakHTML(line, { delay: ph === 'start' ? 700 : 150 })}</p></div>`; })()}
   </div>`;
 }
 
@@ -164,6 +177,13 @@ function commands() {
     ['长线', I.trend, '记录长期结果', () => openSheet('result')],
     ['长线', I.flag, '提交阶段成果', () => { go('goal'); openSheet('stage'); }],
     ['长线', I.sliders, '一句话调整计划', () => { go('goal'); openSheet('adjust'); }],
+    ...(S.live ? [] : [
+      ['演示节律', I.sun, '演示：早安签到', () => demoRhythmShow('morning')],
+      ['演示节律', I.moon, '演示：晚间收尾', () => demoRhythmShow('wrapup')],
+      ['演示节律', I.heart, '演示：离开几天后回来', () => demoRhythmShow('short')],
+      ['演示节律', I.heart, '演示：离开一周多后回来', () => demoRhythmShow('mid')],
+      ['演示节律', I.heart, '演示：离开两周以上后回来', () => demoRhythmShow('long')],
+    ]),
     ...(S.live ? [] : EX.filter(e => e[0] !== S.goalId).map(e => ['示例目标', I[e[1]], `切换示例：${e[2]}`, () => switchGoal(e[0])])),
     ...D.companions.filter(x => x.id !== S.companionId).map(x => ['伙伴', `<span class="pal-av">${av(x, 20)}</span>`, `换成伙伴：${x.name} · ${x.tag}`, () => { setBuddy(x.id); toast(`${x.name}：${x.voice.start}`, x); }]),
     ['外观', isDark() ? I.sun : I.moon, isDark() ? '切换到浅色' : '切换到深色', () => switchTheme(isDark() ? 'light' : 'dark', innerWidth / 2, 80)],

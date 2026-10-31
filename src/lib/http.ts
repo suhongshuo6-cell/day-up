@@ -9,7 +9,10 @@ export type Env = {
   DIFY_CHAT_API_KEY?: string;
   DIFY_PLAN_API_KEY?: string;
 };
-export type AppUser = { id: string; email: string; name: string; tz: string; companionId: string; rel: string; remind: string; personality: string | null; memoryOn: boolean };
+export type AppUser = {
+  id: string; email: string; name: string; tz: string; companionId: string; rel: string; remind: string; personality: string | null; memoryOn: boolean;
+  createdAt: string; adult: boolean; quietDate: string | null;
+};
 export type HonoEnv = { Bindings: Env; Variables: { user: AppUser } };
 export type Ctx = Context<HonoEnv>;
 

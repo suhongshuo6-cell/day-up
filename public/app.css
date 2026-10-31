@@ -72,6 +72,12 @@ body.scrolled .top { border-bottom-color: var(--line); }
   display: grid; gap: 16px; grid-template-columns: repeat(4, minmax(0, 1fr));
   grid-template-areas: "sky sky sky stage" "sky sky sky buddy" "head head head head" "tasks tasks tasks tasks" "week week res res";
 }
+/* 今天页：右侧两张卡至少 320px，验收标准和伙伴的话不用挤成窄条 */
+.page.today > .bento { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(320px, 1.12fr); }
+/* 指针跟随的轻微倾斜（motion.js），只用 rotate 属性，不和进场动画的 transform 冲突 */
+.bento { perspective: 1800px; }
+[data-tilt] { transition: rotate .7s var(--ease); will-change: rotate; }
+[data-tilt].tilting { transition-duration: .18s; }
 .page.today > .bento { animation: none; }
 .b-sky { grid-area: sky; } .b-stage { grid-area: stage; } .b-buddy { grid-area: buddy; } .b-head { grid-area: head; }
 .b-tasks { grid-area: tasks; } .b-week { grid-area: week; } .b-res { grid-area: res; }
@@ -88,7 +94,8 @@ body.scrolled .top { border-bottom-color: var(--line); }
 .hs-main { display: flex; align-items: center; gap: 28px; }
 .hs-ring { position: relative; flex: none; }
 .hs-ring .ring3 .arc { filter: drop-shadow(0 0 6px rgba(255, 255, 255, .55)); }
-.hs-count { position: absolute; inset: 0; display: flex; align-items: baseline; justify-content: center; padding-top: 52px; gap: 4px; }
+.hs-count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.hs-count span { margin-top: 18px; }
 .hs-count b { font-size: 52px; font-weight: 600; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
 .hs-count span { font-size: 16px; opacity: .7; }
 .hs-text h2 { font-size: clamp(26px, 2.6vw, 34px); line-height: 1.2; text-shadow: 0 2px 20px rgba(10, 10, 40, .25); }
@@ -118,16 +125,25 @@ body.scrolled .top { border-bottom-color: var(--line); }
 .sc-segs i.done { background: var(--g-sun); }
 .sc-segs i.cur::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--w); border-radius: inherit; background: var(--g-sun); animation: growX 1.2s var(--ease) both .3s; transform-origin: left; }
 .sc-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--ink-3); }
+.sc-foot > span { display: flex; flex-direction: column; line-height: 1.35; color: var(--ink-2); font-weight: 550; }
+.sc-foot > span b { color: var(--ink); font-weight: 650; }
+.sc-foot > span small { font-size: 11.5px; color: var(--ink-3); font-weight: 500; }
+.sc-foot .btn { flex: none; }
 
 .buddy-card { padding: 18px 20px 20px; flex: 1; display: flex; flex-direction: column; }
 .bc-h { display: flex; align-items: center; gap: 10px; }
 .bc-n { flex: 1; min-width: 0; }
 .bc-n b { display: block; font-size: 14.5px; }
-.bc-n small { display: block; font-size: 12px; color: var(--ink-3); }
-.bc-line { font-size: 15px; line-height: 1.65; margin: 14px 0 16px; padding-left: 14px; border-left: 2px solid transparent; border-image: var(--g-sun) 1; flex: 1; }
+.bc-n b { display: flex; align-items: center; gap: 8px; }
+.bc-n small { display: block; font-size: 12px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bc-n .chip { height: 20px; font-size: 11px; padding: 0 7px; }
+.bc-line { position: relative; font-size: 15px; line-height: 1.65; margin: 14px 0 0; padding-left: 14px; flex: 1; }
+.bc-line::before { content: ""; position: absolute; left: 0; top: .25em; bottom: .25em; width: 2px; border-radius: 2px; background: var(--g-sun); transform-origin: top; animation: growY .7s var(--ease) both .2s; }
+.bc-src { display: block; margin: 8px 0 14px 14px; font-size: 11.5px; color: var(--ink-3); }
 @keyframes lineIn { from { opacity: 0; filter: blur(6px); transform: translateY(6px); } }
 .bc-act { display: flex; flex-wrap: wrap; gap: 8px; }
-.bc-act .btn.primary { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.bc-act .btn { flex: 1; min-width: 0; }
+.bc-act .btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- 今天：三件事 ---------- */
 .tasks3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
@@ -170,7 +186,7 @@ body.scrolled .top { border-bottom-color: var(--line); }
 .tc-off { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px; border-radius: 12px; background: var(--soft); color: var(--ink-3); font-size: 13.5px; }
 .tc-off .ic { width: 16px; height: 16px; }
 /* 印章：落下、压一下、回弹，再荡开一圈光 */
-.tc-stamp { position: absolute; top: 16px; right: 54px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #ffd08a, #ff8a3d 55%, #ef5a78); color: #fff; opacity: 0; box-shadow: 0 6px 14px -4px rgba(239, 90, 120, .55), inset 0 0 0 1.5px rgba(255, 255, 255, .35); pointer-events: none; }
+.tc-stamp { position: absolute; top: 17px; left: 15px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 35% 30%, #ffd08a, #ff8a3d 55%, #ef5a78); color: #fff; opacity: 0; box-shadow: 0 6px 14px -4px rgba(239, 90, 120, .55), inset 0 0 0 1.5px rgba(255, 255, 255, .35); pointer-events: none; }
 .tc-stamp .ic { width: 15px; height: 15px; }
 .tc-stamp::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid rgba(255, 150, 90, .7); opacity: 0; }
 .task.is-done .tc-stamp { opacity: 1; animation: stampIn .75s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 50ms + .15s); }
@@ -190,6 +206,8 @@ body.scrolled .top { border-bottom-color: var(--line); }
 .task.is-next { border-color: transparent; box-shadow: 0 22px 50px -26px var(--glow-1), 0 0 40px -18px var(--glow-2), var(--sh-1); }
 .tc-next { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 650; color: var(--rose); background: var(--acc-soft); }
 .task.is-done .tc-title { color: var(--ink-2); }
+.tc-idx { min-width: 22px; transition: opacity .25s; }
+.task.is-done .tc-idx { opacity: 0; }
 .task.is-off { opacity: .6; }
 .task.is-off:hover { transform: none; }
 
@@ -235,6 +253,7 @@ body.scrolled .top { border-bottom-color: var(--line); }
 .b-road, .b-chart { margin-top: 0; }
 
 /* 长路主卡：光束从起点长到现在，太阳停在当前进度 */
+.goal-hero .sky-sun, .rv-hero .sky-sun { display: none; }
 .goal-hero { position: relative; min-height: 300px; border-radius: 28px; overflow: hidden; color: #fff; isolation: isolate; box-shadow: 0 30px 60px -32px rgba(60, 40, 120, .55); }
 .gh-in { position: relative; z-index: 1; height: 100%; display: flex; flex-direction: column; gap: 16px; padding: 22px 26px 22px; }
 .gh-top { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -290,6 +309,12 @@ body.scrolled .top { border-bottom-color: var(--line); }
 .jr li.now .jd { background: var(--rose); border-color: var(--rose); animation: pulse 1.8s infinite; }
 .jr small { font-size: 12px; color: var(--ink-3); font-weight: 600; }
 .jr p { font-size: 14.5px; line-height: 1.55; margin-top: 3px; }
+.jr-next { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.jr-next .jr-h { font-size: 11.5px; font-weight: 600; color: var(--ink-3); margin-bottom: 4px; }
+.jr-next li:not(.jr-h) { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 13.5px; animation: rise .5s var(--ease) both; animation-delay: calc(var(--d) * 60ms + .35s); }
+.jr-next li i { width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; background: var(--soft); font: 600 11.5px/1 var(--font); font-style: normal; color: var(--ink-2); flex: none; }
+.jr-next li span { flex: 1; min-width: 0; font-weight: 550; }
+.jr-next li em { font-style: normal; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
 .jr-bar { display: flex; flex-direction: column; gap: 8px; margin-top: 22px; font-size: 12.5px; color: var(--ink-3); }
 
 .road { margin-top: 16px; }
@@ -386,7 +411,7 @@ body.scrolled .top { border-bottom-color: var(--line); }
 .mc-t { font-size: 16px; font-weight: 650; margin: 4px 0 12px; }
 .msg-opts { display: flex; flex-wrap: wrap; gap: 8px; margin-left: 36px; animation: msgIn .5s var(--spring) both; }
 .chat-foot { padding: 10px 16px 16px; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); }
-.qr { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.qr { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; -webkit-mask: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask: linear-gradient(90deg, #000 calc(100% - 28px), transparent); padding-right: 24px; }
 .qr::-webkit-scrollbar { display: none; }
 .chat-side { display: flex; flex-direction: column; gap: 12px; }
 .profile { text-align: center; padding: 0 0 20px; overflow: hidden; }
@@ -509,7 +534,8 @@ body.scrolled .top { border-bottom-color: var(--line); }
   .side-buddy { padding: 6px; }
   .main { padding: 0 28px 64px; }
   .top { margin: 0 -28px; padding: 0 28px; }
-  .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "sky sky" "stage buddy" "head head" "tasks tasks" "week res"; }
+  .bento, .page.today > .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bento { grid-template-areas: "sky sky" "stage buddy" "head head" "tasks tasks" "week res"; }
   .goal-bento { grid-template-areas: "ghero ghero" "kpis kpis" "chart chart" "basis basis" "road road" "gweek heat"; }
   .review-bento { grid-template-areas: "rhero rhero" "rres rres" "insight insight" "letter past"; }
   .b-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -565,7 +591,7 @@ body.scrolled .top { border-bottom-color: var(--line); }
   .wp { padding: 0; width: 100%; justify-content: center; gap: 4px; height: 28px; font-size: 11.5px; }
   .wp i { width: 6px; height: 6px; }
   .hs-top .glass:nth-child(2) { display: none; }
-  .bento { display: flex; flex-direction: column; gap: 14px; }
+  .bento, .page.today > .bento { display: flex; flex-direction: column; gap: 14px; }
   .b-head .sec-h { margin-top: 14px; }
   .b-tasks { gap: 14px; }
   .bento > :not(.b-tasks), .b-tasks > .task { animation-delay: calc(var(--i, 0) * 45ms + 30ms); }

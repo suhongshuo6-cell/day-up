@@ -5,18 +5,19 @@ import type { AppUser, Env } from "./http";
 import { nowIso, uid } from "./http";
 import type { TaskT } from "./ai";
 import { aiSource, onDay } from "./ai";
+import { rhythmView } from "./rhythm";
 import { addDays, daysBetween, hourIn, md, mdCn, todayIn, weekday, weekStart, wkCn, ymdCn, WEEKDAY_CN } from "./time";
 
-export type GoalRow = { id: string; user_id: string; title: string; short: string; type: string; outcome: string; start_text: string; budget_minutes: number; weeks: number; start_date: string; deadline: string; metric_name: string; metric_unit: string; metric_target: number; metric_start: number | null; basis: string; caution: string; source: string };
+export type GoalRow = { restart_from: string | null; restart_until: string | null; id: string; user_id: string; title: string; short: string; type: string; outcome: string; start_text: string; budget_minutes: number; weeks: number; start_date: string; deadline: string; metric_name: string; metric_unit: string; metric_target: number; metric_start: number | null; basis: string; caution: string; source: string };
 export type StageRow = { id: string; idx: number; title: string; criterion: string; planned_days: number; status: string; started_on: string | null; done_on: string | null; evidence: string | null; feel: string | null; expect: number | null; tasks_json: string };
 export type TaskRow = { id: string; date: string; slot: number; stage_id: string; title: string; why: string; kind: string; target: number; unit: string; light_title: string | null; light_target: number | null; progress: number; use_light: number; skipped: number; note: string };
-type AdjRow = { effective_from: string; weekdays_json: string; slot: number; title: string; target: number; unit: string; kind: string; active: number };
+export type AdjRow = { effective_from: string; weekdays_json: string; slot: number; title: string; target: number; unit: string; kind: string; active: number };
 
 export const activeGoal = (db: D1Database, userId: string) =>
   db.prepare("SELECT * FROM goals WHERE user_id=? AND status='active' ORDER BY created_at DESC LIMIT 1").bind(userId).first<GoalRow>();
 export const loadStages = async (db: D1Database, goalId: string) =>
   (await db.prepare("SELECT * FROM stages WHERE goal_id=? ORDER BY idx").bind(goalId).all<StageRow>()).results;
-const loadAdjustments = async (db: D1Database, goalId: string) =>
+export const loadAdjustments = async (db: D1Database, goalId: string) =>
   (await db.prepare("SELECT * FROM adjustments WHERE goal_id=? AND active=1 ORDER BY created_at").bind(goalId).all<AdjRow>()).results;
 export const template = (s: StageRow): TaskT[] => JSON.parse(s.tasks_json);
 export const currentStage = (stages: StageRow[]) => stages.find(s => s.status === "current") || stages[stages.length - 1];
@@ -41,9 +42,11 @@ export async function ensureDay(db: D1Database, user: AppUser, goal: GoalRow, st
   const stage = currentStage(stages);
   const tasks = plannedFor(stage, await loadAdjustments(db, goal.id), date);
   const now = nowIso();
+  // 断档回来选了“重启三天”：这几天只排前两件，都用轻量版，其余跳过不记欠账
+  const restart = !!goal.restart_from && !!goal.restart_until && goal.restart_from <= date && date <= goal.restart_until;
   await db.batch(tasks.map((t, i) => db.prepare(
-    "INSERT OR IGNORE INTO daily_tasks(id,user_id,goal_id,stage_id,date,slot,title,why,kind,target,unit,light_title,light_target,progress,use_light,skipped,note,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0,0,0,'',?)",
-  ).bind(uid("dt"), user.id, goal.id, stage.id, date, i + 1, t.title, t.why, t.kind, t.target, t.unit, t.light?.title ?? null, t.light?.target ?? null, now)));
+    "INSERT OR IGNORE INTO daily_tasks(id,user_id,goal_id,stage_id,date,slot,title,why,kind,target,unit,light_title,light_target,progress,use_light,skipped,note,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,'',?)",
+  ).bind(uid("dt"), user.id, goal.id, stage.id, date, i + 1, t.title, t.why, t.kind, t.target, t.unit, t.light?.title ?? null, t.light?.target ?? null, restart && i < 2 && t.light ? 1 : 0, restart && i >= 2 ? 1 : 0, now)));
 }
 
 export const effTarget = (r: TaskRow) => (r.use_light && r.light_title ? r.light_target ?? r.target : r.target);
@@ -68,7 +71,7 @@ export async function buildState(env: Env, user: AppUser) {
     id: user.companionId, rel: user.rel, remind: user.remind, personality: personalityOf(character(user.companionId), user.personality), memoryOn: user.memoryOn,
     bond: await bondView(db, user), memories: (await memoryList(db, user)).map(m => ({ id: m.id, text: m.text })),
   };
-  const base = { user: { id: user.id, email: user.email, name: user.name }, companion, cal, aiSource: aiSource(env) };
+  const base = { user: { id: user.id, email: user.email, name: user.name, adult: user.adult }, companion, cal, aiSource: aiSource(env) };
   const goal = await activeGoal(db, user.id);
   if (!goal) return { ...base, goal: null };
 
@@ -124,6 +127,7 @@ export async function buildState(env: Env, user: AppUser) {
 
   const msgs = (await db.prepare("SELECT * FROM (SELECT * FROM messages WHERE user_id=? AND companion_id=? ORDER BY created_at DESC LIMIT 60) ORDER BY created_at").bind(user.id, user.companionId).all<any>()).results;
   const adjustedSoon = adjs.some(a => a.effective_from > today);
+  const rhythm = goal.start_date <= today ? await rhythmView(db, user, goal, today, todayRows) : null;
 
   return {
     ...base,
@@ -139,7 +143,7 @@ export async function buildState(env: Env, user: AppUser) {
       review: { perTask, result, ...(reviewRow ? { finding: reviewRow.finding, change: reviewRow.change_text, letter: reviewRow.letter, status: reviewRow.status, source: reviewRow.source } : {}) },
     },
     taskState: todayRows.map(r => ({ id: `t${r.slot}`, progress: r.progress, light: !!r.use_light, skip: !!r.skipped, note: r.note })),
-    mode, adopted: reviewRow?.status === "adopted", adjusted: adjustedSoon,
+    mode, adopted: reviewRow?.status === "adopted", adjusted: adjustedSoon, rhythm,
     chat: msgs.map(m => ({ id: m.id, f: m.role === "user" ? "u" : "c", t: m.text, at: m.created_at, kind: m.kind, ...(m.source && !m.source.startsWith("invite:") ? { src: m.source } : {}), ...(m.card_slot ? { card: `t${m.card_slot}` } : {}), ...(m.opts_json ? { opts: JSON.parse(m.opts_json) } : {}) })),
     weekdayNames: WEEKDAY_CN,
   };

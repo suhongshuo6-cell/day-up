@@ -55,7 +55,7 @@ function shell() {
       <header class="top">
         <div class="crumb"><span class="m-brand">${logo(26)}</span><span class="cr-1">Day UP</span><span class="cr-sep">/</span><b>${esc(crumb)}</b></div>
         <div class="top-act">
-          ${S.live ? `<span class="chip me" title="${esc(ME ? ME.email : '')}">${esc(USER)}${AI_SRC === 'mock' ? ' · AI 演示模式' : ''}</span>` : `<button class="chip demo" data-a="auth">演示数据 · 登录</button>`}
+          ${S.live ? `<span class="chip me" title="${esc(ME ? ME.email : '')}">${esc(USER)}${AI_SRC === 'mock' ? ' · AI 演示模式' : ''}</span>` : `<button class="chip demo top-demo" data-a="auth" aria-label="当前是示例数据，点按登录">示例数据<i aria-hidden="true"></i><b>登录</b></button>`}
           <button class="search-btn" data-a="palette" aria-label="搜索或执行命令">${I.search}<span>搜索或执行…</span><kbd>⌘K</kbd></button>
           <button class="icon-btn" data-a="theme" aria-label="切换深浅色">${isDark() ? I.sun : I.moon}</button>
         </div>
@@ -81,7 +81,8 @@ function pageToday() {
     return `<span class="wp ${cls}" data-tip="周${w} · ${i > TODAY ? '计划中' : i === TODAY ? '今天' : `完成 ${full}/${s0.length}`}"><i></i>${i === TODAY ? '今' : w}</span>`;
   }).join('');
 
-  const banner = S.mode === 'normal' ? '' : `<div class="banner" data-key="banner-${S.mode}">${{ light: I.feather, one: I.one, rest: I.moon }[S.mode]}
+  // 回归节奏中由节律卡说明，不再叠一条状态横幅
+  const banner = S.mode === 'normal' || (RH() || {}).restart ? '' : `<div class="banner" data-key="banner-${S.mode}">${{ light: I.feather, one: I.one, rest: I.moon }[S.mode]}
     <span>${{ light: '今天用<b>轻量版</b>，保持节奏就好', one: '今天<b>只做一件</b>，其余跳过不记欠账', rest: '今天是<b>休息日</b>，不算中断' }[S.mode]}</span>
     <button class="btn xs ghost" data-a="mode" data-v="normal">${S.mode === 'rest' ? '撤销' : '恢复原计划'}</button></div>`;
 
@@ -101,7 +102,7 @@ function pageToday() {
     </header>
 
     <div class="bento">
-      <article class="hero-sky b-sky" data-key="hero" style="--i:0">
+      <article class="hero-sky b-sky" data-key="hero" data-tilt style="--i:0">
         ${sky(p, rest)}
         <div class="hs-in">
           <div class="hs-top"><span class="glass">${I.flag}${esc(g.short)} · 第 ${g.day} 天</span><span class="glass">阶段 ${stg.n} · ${esc(stg.title)}</span></div>
@@ -123,10 +124,11 @@ function pageToday() {
           <div class="sc-b"><h3>${esc(stg.title)}</h3><p>验收：${esc(stg.criterion)}</p></div>
         </div>
         <div class="sc-segs" style="--n:${g.stages.length}">${g.stages.map((x, i) => `<i class="${i + 1 < stg.n ? 'done' : i + 1 === stg.n ? 'cur' : ''}" style="--w:${i + 1 === stg.n ? (stPct * 100).toFixed(0) : 0}%"></i>`).join('')}</div>
-        <div class="sc-foot"><span>还剩约 ${stg.days - stg.day} 天 · 到期不自动通过</span>${S.stageDone ? '<span class="chip ok">已进入新阶段</span>' : '<button class="btn xs soft" data-a="sheet" data-v="stage">提交成果</button>'}</div>
+        <div class="sc-foot"><span><span><b class="num">${stg.days - stg.day}</b> 天后验收</span><small>到期不自动通过</small></span>${S.stageDone ? '<span class="chip ok">已进入新阶段</span>' : '<button class="btn xs soft" data-a="sheet" data-v="stage">提交成果</button>'}</div>
       </article>
 
       <div class="b-head" data-key="b-head" style="--i:2">
+        ${rhythmCard()}
         <div class="sec-h">
           <div><h2>今天的${NZ(n)}件事</h2><p>每一件都服务于「${esc(stg.title)}」</p></div>
           <button class="btn sm ghost" data-a="sheet" data-v="state">${I.sliders}调整今天</button>
@@ -137,12 +139,12 @@ function pageToday() {
 
       <article class="card buddy-card b-buddy" data-key="buddy" style="--i:${3 + n}">
         <div class="bc-h"><span class="av-wrap live">${av(c, 40)}</span>
-          <div class="bc-n"><b>${c.name}</b><small>${esc(c.tag)}</small></div>
-          ${unread() ? '<span class="chip new">主动找你</span>' : `<span class="chip demo">${lastC ? '最近的消息' : '按记录回应'}</span>`}</div>
+          <div class="bc-n"><b>${c.name}${unread() ? '<span class="chip new">主动找你</span>' : ''}</b><small>${esc(c.tag)}</small></div>
+          <button class="icon-btn sm" data-a="zoomBuddy" aria-label="和${esc(c.name)}聊两句">${I.chat}</button></div>
         <p class="bc-line" data-key="ln-${hashStr(line)}">${speakHTML(line, { delay: 250, total: 1400 })}</p>
+        <span class="bc-src">${unread() ? '刚刚主动找你' : lastC ? '最近的一条消息' : '按你今天的记录回应'}</span>
         <div class="bc-act">
-          ${nt ? `<button class="btn sm primary" data-a="startTask" data-v="${nt.id}">${I.play}开始「${esc(nt.title)}」</button>` : ''}
-          <button class="btn sm ghost" data-a="zoomBuddy">${I.chat}聊两句</button>
+          ${nt ? `<button class="btn sm primary" data-a="startTask" data-v="${nt.id}">${I.play}<span>开始「${esc(nt.title)}」</span></button>` : `<button class="btn sm ghost" data-a="zoomBuddy">${I.chat}聊两句</button>`}
         </div>
       </article>
 
@@ -160,7 +162,7 @@ function taskCard(t, nt, i = 0) {
   let ctrl;
   if (off) ctrl = `<div class="tc-off">${I.moon}今天跳过，不记欠账</div>`;
   else if (t.kind === 'duration') ctrl = `<div class="tc-meter"><div class="bar"><i style="width:${(frac(t) * 100).toFixed(1)}%"></i></div><span class="num"><b data-count="${t.progress}">${t.progress}</b> / ${t.target} 分钟</span></div>
-      ${d ? doneTag : `<button class="btn ${next ? 'go' : 'primary'} block" data-a="startTask" data-v="${t.id}">${I.play}${t.progress > 0 ? '继续专注' : '开始专注'}</button>`}`;
+      ${d ? doneTag : `<div class="tc-go"><button class="btn ${next ? 'go' : 'primary'}" data-a="startTask" data-v="${t.id}">${I.play}${t.progress > 0 ? '继续专注' : '开始专注'}</button>${t.progress === 0 && t.target > 2 ? `<button class="btn ghost tc-two" data-a="twoMin" data-v="${t.id}" data-tip="先做两分钟，到时候再决定要不要继续">先做 2 分钟</button>` : ''}</div>`}`;
   else if (t.kind === 'count') {
     const pips = t.target <= 10
       ? `<div class="tc-pips" style="--n:${t.target}">${Array.from({ length: t.target }, (_, k) => `<i class="${k < t.progress ? 'on' : ''}"></i>`).join('')}</div>`
@@ -290,7 +292,7 @@ function pageGoal() {
     </header>
 
     <div class="bento goal-bento">
-      <article class="goal-hero b-ghero" data-key="ghero" style="--i:0;--p:${prog.toFixed(3)}">
+      <article class="goal-hero b-ghero" data-key="ghero" data-tilt style="--i:0;--p:${prog.toFixed(3)}">
         ${sky(.16 + prog * .7)}
         <div class="gh-in">
           <div class="gh-top"><span class="glass">${I.flag}长期结果</span><span class="glass">${I.calendar}${esc(g.deadline)}前</span><span class="glass">${I.timer}${esc(g.budget)}</span></div>
@@ -322,6 +324,7 @@ function pageGoal() {
         <div class="card-h"><h2>为什么照着做能到</h2></div>
         ${g.basis ? `<p class="jr-why">${esc(g.basis)}</p>` : `<p class="jr-why muted">按你每天能给出的时间，把结果拆成 ${ns} 个阶段，每段都有可以核对的验收标准。</p>`}
         ${g.caution ? `<p class="plan-caution">${I.heart}${esc(g.caution)}</p>` : ''}
+        ${g.stages.slice(ci + 1).length ? `<ol class="jr-next"><li class="jr-h">接下来</li>${g.stages.slice(ci + 1).map((x, k) => `<li style="--d:${k}"><i>${ci + k + 2}</i><span>${esc(x.title)}</span><em>约 ${x.days} 天</em></li>`).join('')}</ol>` : ''}
         <div class="jr-bar"><div class="bar"><i style="width:${(g.day / g.days * 100).toFixed(1)}%"></i></div><span>${Math.round(g.day / g.days * 100)}% 时间已过去 · 阶段进度 ${Math.round(prog * 100)}%</span></div>
       </article>
 
@@ -408,7 +411,7 @@ function pageReview() {
     </header>
 
     <div class="bento review-bento">
-      <article class="rv-hero b-rhero ${busy ? 'scan' : ''}" data-key="rhero-${S.reviewSeg}" style="--i:0">
+      <article class="rv-hero b-rhero ${busy ? 'scan' : ''}" data-key="rhero-${S.reviewSeg}" data-tilt style="--i:0">
         ${sky(.12 + pct / 100 * .8)}
         <div class="rh-in">
           <div class="rh-l">
@@ -446,17 +449,12 @@ function pageReview() {
         <i class="ie-scan" aria-hidden="true"></i>
       </article>`}
 
-      ${letter ? `<article class="card letter b-letter ${S.live ? 'wide' : ''}" data-key="letter-${c.id}-${hashStr(letter)}" style="--i:3">
+      ${letter ? `<article class="card letter b-letter" data-key="letter-${c.id}-${hashStr(letter)}" style="--i:3">
         <div class="lt-q">${I.quote}</div>
         <p>${speakHTML(letter, { delay: 600, total: 2400 })}</p>
         <div class="lt-sig"><span class="av-wrap">${av(c, 36)}</span><div><b>${c.name}的周记</b><small>${S.live ? (r.source === 'mock' ? '按本周记录编排 · AI 演示模式' : '按本周记录生成') : '按本周记录编排 · 演示'}</small></div></div>
       </article>` : ''}
-      ${S.live ? '' : `<article class="card past b-past" data-key="past" style="--i:4">
-        <div class="card-h"><h2>往期</h2></div>
-        ${[['第 3 周', '18 / 21 件', '最长连续跑 15 分钟', .86], ['第 2 周', '16 / 21 件', '阶段 1 确认通过', .76], ['第 1 周', '14 / 21 件', '起点：连续跑 8 分钟', .67]].map((w, i) => `<button class="past-i" style="--d:${i}" data-a="toast" data-v="往期详情在正式版中查看">
-          <span class="pi-b"><b>${w[0]}</b><small>${S.goalId === 'run10k' ? w[2] : '阶段推进中'}</small></span>
-          <span class="pi-bar"><i style="--w:${w[3]}"></i></span><span class="num muted">${w[1]}</span>${I.chev}</button>`).join('')}
-      </article>`}
+      ${pastCard(4, !letter)}
     </div>
   </section>`;
 }

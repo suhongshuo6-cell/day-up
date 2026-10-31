@@ -2,12 +2,15 @@
    改动数据的接口都返回最新的完整视图（与 GET /api/state 相同），前端直接用它刷新，避免两边状态不一致。 */
 import { Hono } from "hono";
 import { ApiError, body, type Ctx, type HonoEnv, nowIso, num, oneOf, str, uid } from "./lib/http";
-import { createSession, currentUser, destroySession, hashPassword, limit, requireUser, sameOrigin, toUser, USER_COLS, type UserRow, verifyPassword } from "./lib/auth";
+import { createSession, currentUser, destroySession, hashPassword, limit, loadUser, requireUser, ROMANCE_PERSONALITY, sameOrigin, toUser, USER_COLS, type UserRow, verifyPassword } from "./lib/auth";
+import { anonHash, CLIENT_EVENTS, hasEvent, track, trackUser, userHash } from "./lib/events";
+import { CARE_SOURCE, careLine, chatMinutes, crisisSignal, LONG_CHAT_MINUTES, SAFETY_REPLY, SAFETY_SOURCE } from "./lib/safety";
 import { aiSource, COUNTS, generateAdjust, generateChat, generateInvite, generatePlan, generateRecount, generateReview, type ChangeT, type HistoryRow, type InviteReason, type PlanT, type ReviewFacts } from "./lib/ai";
 import { character, COMPANION_IDS, INITIATIVES, PERSONALITY_IDS, RELS } from "./lib/companions";
 import { award, awardDay } from "./lib/bond";
 import { activeGoal, buildState, currentStage, effTarget, ensureDay, isDone, loadStages, template, type TaskRow } from "./lib/view";
-import { addDays, hourIn, todayIn, weekStart, wkCn } from "./lib/time";
+import { awayDays, BACK_CHOICES, backTier, dayRow, ENERGY, TIME, tomorrowFirst, upsertDay, wrapupLine } from "./lib/rhythm";
+import { addDays, hourIn, md, mdCn, todayIn, weekStart, wkCn } from "./lib/time";
 
 const app = new Hono<HonoEnv>().basePath("/api");
 
@@ -35,9 +38,11 @@ app.post("/auth/register", async c => {
   if (await c.env.DB.prepare("SELECT 1 FROM users WHERE email=?").bind(email).first()) throw new ApiError(409, "EMAIL_TAKEN", "这个邮箱已经注册过了，请直接登录。");
   const { hash, salt } = await hashPassword(password);
   const id = uid("usr");
-  await c.env.DB.prepare("INSERT INTO users(id,email,name,pass_hash,pass_salt,tz,companion_id,rel,remind,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id, email, name, hash, salt, tz, "natsu", "朋友", "适度", nowIso()).run();
+  const now = nowIso();
+  await c.env.DB.prepare("INSERT INTO users(id,email,name,pass_hash,pass_salt,tz,companion_id,rel,remind,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id, email, name, hash, salt, tz, "natsu", "朋友", "适度", now).run();
   await createSession(c, id);
-  c.set("user", { id, email, name, tz, companionId: "natsu", rel: "朋友", remind: "适度", personality: null, memoryOn: true });
+  c.set("user", await loadUser(c.env.DB, id));
+  await trackUser(c.env.DB, id, "register");
   return state(c);
 });
 
@@ -55,6 +60,17 @@ app.post("/auth/login", async c => {
 
 app.post("/auth/logout", async c => { await destroySession(c); return c.json({ ok: true }); });
 
+/* ---------- 埋点（未登录也可以上报，只收白名单里的事件） ---------- */
+app.post("/events", async c => {
+  const b = await body(c), name = oneOf(b.name, "事件", CLIENT_EVENTS);
+  await limit(c, `evt:${ip(c)}`, 300, 10);
+  const user = await currentUser(c);
+  const anon = typeof b.anon === "string" && /^[a-z0-9]{8,40}$/.test(b.anon) ? b.anon : null;
+  if (!user && !anon) throw new ApiError(400, "INVALID_INPUT", "缺少匿名标识。");
+  await track(c.env.DB, user ? await userHash(user.id) : await anonHash(anon!), name, (b.props as Record<string, unknown>) || {});
+  return c.json({ ok: true });
+});
+
 app.get("/state", async c => {
   const user = await currentUser(c);
   if (!user) return c.json({ user: null, aiSource: aiSource(c.env) });
@@ -63,6 +79,37 @@ app.get("/state", async c => {
 });
 
 app.use("/*", requireUser);
+
+/* ---------- 对伙伴消息的“不喜欢 / 举报”：只能针对自己收到的伙伴消息 ---------- */
+const REPORT_REASONS = ["说教或施压", "不安全", "不适当内容", "与事实不符", "其他"] as const;
+app.post("/feedback", async c => {
+  const b = await body(c), user = c.get("user"), db = c.env.DB;
+  const kind = oneOf(b.kind, "反馈类型", ["dislike", "report"] as const);
+  const reason = kind === "report" ? oneOf(b.reason, "举报原因", REPORT_REASONS) : "";
+  await limit(c, `feedback:${user.id}`, 30, 60);
+  const msg = await db.prepare("SELECT id, companion_id, text FROM messages WHERE id=? AND user_id=? AND role='companion'").bind(str(b.messageId, "消息", 40), user.id).first<{ id: string; companion_id: string; text: string }>();
+  if (!msg) throw new ApiError(404, "MESSAGE_NOT_FOUND", "找不到这条消息。");
+  await db.prepare("INSERT OR IGNORE INTO feedback(id,user_id,message_id,companion_id,kind,reason,text_snapshot,created_at) VALUES(?,?,?,?,?,?,?,?)")
+    .bind(uid("fb"), user.id, msg.id, msg.companion_id, kind, reason, msg.text.slice(0, 2000), nowIso()).run();
+  await trackUser(db, user.id, "feedback", { kind });
+  return c.json({ ok: true });
+});
+
+/** 往期回顾：当前目标每一周的完成情况，以及那周生成过的发现和周记。 */
+app.get("/reviews", async c => {
+  const user = c.get("user"), db = c.env.DB, goal = await activeGoal(db, user.id);
+  if (!goal) return c.json({ weeks: [] });
+  const rows = (await db.prepare("SELECT date, progress, target, light_target, use_light, skipped FROM daily_tasks WHERE user_id=? AND goal_id=?").bind(user.id, goal.id).all<TaskRow>()).results;
+  const rest = new Set((await db.prepare("SELECT date FROM days WHERE user_id=? AND goal_id=? AND mode='rest'").bind(user.id, goal.id).all<{ date: string }>()).results.map(r => r.date));
+  const revs = new Map((await db.prepare("SELECT week_start, finding, letter, status FROM reviews WHERE user_id=? AND goal_id=?").bind(user.id, goal.id).all<{ week_start: string; finding: string; letter: string; status: string }>()).results.map(r => [r.week_start, r]));
+  const cur = weekStart(today(c)), first = weekStart(goal.start_date), weeks = [];
+  for (let ws = cur, n = 0; ws >= first && n < 52; ws = addDays(ws, -7), n++) {
+    const list = rows.filter(r => r.date >= ws && r.date <= addDays(ws, 6) && !rest.has(r.date) && !r.skipped);
+    const r = revs.get(ws);
+    weeks.push({ weekStart: ws, label: `第 ${Math.round((Date.parse(ws) - Date.parse(first)) / 604800000) + 1} 周 · ${md(ws)} – ${md(addDays(ws, 6))}`, current: ws === cur, done: list.filter(isDone).length, planned: list.length, ...(r ? { finding: r.finding, letter: r.letter, adopted: r.status === "adopted" } : {}) });
+  }
+  return c.json({ weeks });
+});
 
 /* ---------- 建目标：生成草稿 → 修改 → 确认 ---------- */
 const countIn = (v: unknown): number => { const n = Number(v); if (!(COUNTS as readonly number[]).includes(n)) throw new ApiError(400, "INVALID_COUNT", "每天的事只能选 3 件或 5 件。"); return n; };
@@ -87,6 +134,7 @@ app.post("/drafts", async c => {
     count: b.count === undefined ? 3 : countIn(b.count),
   };
   const plan = await generatePlan(c.env, c.get("user").id, input);
+  await trackUser(c.env.DB, c.get("user").id, "draft_generated", { count: input.count, weeks: input.weeks });
   return c.json({ draftId: await saveDraft(c, input, plan), plan, source: aiSource(c.env) });
 });
 
@@ -120,6 +168,7 @@ app.post("/goals", async c => {
   ]);
   c.set("user", { ...user, companionId });
   await meet(c);
+  await trackUser(db, user.id, "goal_confirmed", { stages: plan.stages.length, weeks, count: plan.stages[0].tasks.length });
   return state(c);
 });
 
@@ -145,6 +194,18 @@ app.put("/today/tasks/:slot", async c => {
   await c.env.DB.prepare("UPDATE daily_tasks SET progress=?, use_light=?, skipped=?, note=?, updated_at=? WHERE id=? AND user_id=? AND goal_id=? AND date=?")
     .bind(Math.min(next.progress, effTarget(next)), next.use_light, next.skipped, next.note, nowIso(), row.id, user.id, goal.id, date).run();
   await awardDay(c.env.DB, user, goal.id, date);
+  if (b.progress !== undefined) {
+    const nowDone = isDone({ ...next, progress: Math.min(next.progress, effTarget(next)) });
+    await trackUser(c.env.DB, user.id, "task_record", { slot, done: nowDone, light: !!next.use_light });
+    if (nowDone && !isDone(row) && !(await hasEvent(c.env.DB, user.id, "first_task_done"))) await trackUser(c.env.DB, user.id, "first_task_done");
+    // 断档回来后完成的第一件：记一个“又一起出发了”的共同回忆（同一天只记一次）
+    const back = (await dayRow(c.env.DB, user.id, goal.id, date))?.back_choice;
+    if (nowDone && !isDone(row) && back && back !== "new_goal") {
+      const fresh = !(await c.env.DB.prepare("SELECT 1 FROM bond_events WHERE user_id=? AND kind='comeback' AND ref=?").bind(user.id, date).first());
+      await award(c.env.DB, user, "comeback", date, 8, date, "又一起出发了");
+      if (fresh) await trackUser(c.env.DB, user.id, "comeback_done", { choice: back });
+    }
+  }
   return state(c);
 });
 
@@ -155,6 +216,7 @@ app.put("/today/mode", async c => {
     db.prepare("INSERT INTO days(user_id,goal_id,date,mode) VALUES(?,?,?,?) ON CONFLICT(user_id,goal_id,date) DO UPDATE SET mode=excluded.mode").bind(user.id, goal.id, date, mode),
     ...rows.map(r => db.prepare("UPDATE daily_tasks SET use_light=?, skipped=?, updated_at=? WHERE id=? AND user_id=?").bind(mode === "light" && r.light_title ? 1 : 0, mode === "one" && r.slot > 1 ? 1 : 0, nowIso(), r.id, user.id)),
   ]);
+  await trackUser(db, user.id, "mode_change", { mode });
   return state(c);
 });
 
@@ -175,6 +237,74 @@ app.post("/today/restore", async c => {
   return state(c);
 });
 
+/* ---------- 每天的节律：早安签到、晚间收尾、断档回归 ----------
+   签到只给建议，不自动改今天的安排；收尾的话引用今天的真实记录；回归卡的每个选项都要用户点了才生效。 */
+app.put("/today/checkin", async c => {
+  const b = await body(c), { user, goal, date } = await todayContext(c), db = c.env.DB;
+  await limit(c, `rhythm:${user.id}`, 60, 60);
+  const skip = b.skip === true;
+  const energy = skip ? null : oneOf(b.energy, "精力", ENERGY), time = skip ? null : oneOf(b.time, "时间", TIME);
+  await upsertDay(db, user.id, goal.id, date, { energy, time_budget: time, checkin_at: nowIso() }).run();
+  await trackUser(db, user.id, "morning_checkin", skip ? { skip: true } : { energy: energy!, time: time! });
+  return state(c);
+});
+
+app.post("/today/wrapup", async c => {
+  const b = await body(c), { user, goal, date, rows } = await todayContext(c), db = c.env.DB;
+  await limit(c, `rhythm:${user.id}`, 60, 60);
+  const note = str(b.note, "今天的一句话", 200, { optional: true });
+  const day = await dayRow(db, user.id, goal.id, date);
+  if (day?.wrapup_at) throw new ApiError(409, "WRAPPED", "今天已经收过尾了。");
+  await upsertDay(db, user.id, goal.id, date, { wrapup_note: note, wrapup_at: nowIso() }).run();
+  if (note && crisisSignal(note)) {
+    // 收尾里写下的话也先过安全检查：命中就不按模板夸奖，回复固定的安全内容
+    await db.batch([
+      addMsg(c, "companion", SAFETY_REPLY, { source: SAFETY_SOURCE, kind: "safety" }),
+      db.prepare("UPDATE users SET quiet_date=? WHERE id=?").bind(date, user.id),
+    ]);
+    c.set("user", { ...user, quietDate: date });
+    await trackUser(db, user.id, "crisis_hit", { from: "wrapup" });
+    return state(c);
+  }
+  const line = wrapupLine(rows, day?.mode || "normal", await tomorrowFirst(db, user.id, date), note, user.rel);
+  await addMsg(c, "companion", line, { source: "晚间收尾 · 按今天的记录", kind: "wrapup" }).run();
+  await award(db, user, "wrapup", date, 3, date);
+  await trackUser(db, user.id, "evening_wrapup", { note: !!note });
+  return state(c);
+});
+
+/** 断档回归：离开 3 天以上才会出现。所有计划变化都在这里由用户确认；回归卡里不出现落下了几天。 */
+app.post("/back", async c => {
+  const b = await body(c), choice = oneOf(b.choice, "回归方式", BACK_CHOICES), { user, goal, stages, date, rows } = await todayContext(c), db = c.env.DB;
+  await limit(c, `rhythm:${user.id}`, 60, 60);
+  if ((await dayRow(db, user.id, goal.id, date))?.back_choice) throw new ApiError(409, "BACK_CHOSEN", "今天已经选过了。");
+  const away = await awayDays(db, user.id, goal, date), tier = backTier(away);
+  if (!tier) throw new ApiError(409, "NOT_AWAY", "最近一直在行动，不需要重新开始。");
+  const cur = currentStage(stages), now = nowIso(), ops: D1PreparedStatement[] = [];
+  const setTask = (r: TaskRow, light: boolean, skip: boolean) => db.prepare("UPDATE daily_tasks SET use_light=?, skipped=?, updated_at=? WHERE id=? AND user_id=?").bind(light && r.light_title ? 1 : 0, skip ? 1 : 0, now, r.id, user.id);
+  let mode: string | null = null;
+  if (choice === "restart_day") {
+    // 只留最容易的一件：优先“完成即可”的，其次有轻量版的，再按顺序
+    const easy = [...rows].sort((x, y) => (x.kind === "check" ? 0 : x.light_title ? 1 : 2) - (y.kind === "check" ? 0 : y.light_title ? 1 : 2) || x.slot - y.slot)[0];
+    rows.forEach(r => ops.push(setTask(r, r === easy, r !== easy)));
+    mode = "one";
+  } else if (choice === "restart_week") {
+    // 重启三天：每天只排前两件、都用轻量版；当前阶段顺延离开的天数，到期也不会自动通过
+    ops.push(db.prepare("UPDATE goals SET restart_from=?, restart_until=?, updated_at=? WHERE id=? AND user_id=?").bind(date, addDays(date, 2), now, goal.id, user.id));
+    ops.push(db.prepare("UPDATE stages SET planned_days=planned_days+? WHERE id=? AND user_id=?").bind(away, cur.id, user.id));
+    rows.forEach(r => ops.push(setTask(r, r.slot <= 2, r.slot > 2)));
+    mode = "light";
+  } else if (choice === "extend") {
+    const weeks = Math.ceil(away / 7);
+    ops.push(db.prepare("UPDATE stages SET planned_days=planned_days+? WHERE id=? AND user_id=?").bind(away, cur.id, user.id));
+    ops.push(db.prepare("UPDATE goals SET weeks=weeks+?, deadline=?, updated_at=? WHERE id=? AND user_id=?").bind(weeks, addDays(goal.deadline, weeks * 7), now, goal.id, user.id));
+  }
+  ops.push(upsertDay(db, user.id, goal.id, date, mode ? { back_choice: choice, mode } : { back_choice: choice }));
+  await db.batch(ops);
+  await trackUser(db, user.id, "back_confirm", { choice, tier });
+  return state(c);
+});
+
 app.post("/metrics", async c => {
   const b = await body(c), user = c.get("user"), goal = await activeGoal(c.env.DB, user.id);
   if (!goal) throw new ApiError(409, "NO_GOAL", "还没有进行中的目标。");
@@ -182,6 +312,7 @@ app.post("/metrics", async c => {
     .bind(uid("met"), user.id, goal.id, today(c), num(b.value, "结果", 0, 1e6), str(b.note, "说明", 120, { optional: true }), nowIso()).run();
   await award(c.env.DB, user, "metric", today(c), 4, today(c));
   await award(c.env.DB, user, "firstMetric", "once", 0, today(c), "记下了第一个结果");
+  await trackUser(c.env.DB, user.id, "metric_record");
   return state(c);
 });
 
@@ -198,6 +329,7 @@ app.post("/stage/advance", async c => {
     ...(next ? [db.prepare("UPDATE stages SET status='current', started_on=? WHERE id=? AND user_id=?").bind(addDays(date, 1), next.id, user.id)] : []),
   ]);
   await award(db, user, "stage", cur.id, 30, date, `一起通过「${cur.title}」`);
+  await trackUser(db, user.id, "stage_advance", { idx: cur.idx, last: !next });
   return state(c);
 });
 
@@ -266,6 +398,7 @@ app.post("/review/generate", async c => {
   await award(db, user, "firstReview", "once", 0, today(c), "收到第一封周记");
   await db.prepare("INSERT INTO reviews(id,user_id,goal_id,week_start,finding,change_text,edits_json,letter,status,source,created_at) VALUES(?,?,?,?,?,?,?,?, 'pending',?,?) ON CONFLICT(user_id,goal_id,week_start) DO UPDATE SET finding=excluded.finding, change_text=excluded.change_text, edits_json=excluded.edits_json, letter=excluded.letter, status='pending', source=excluded.source, created_at=excluded.created_at")
     .bind(uid("rev"), user.id, goal.id, ws, r.finding, r.change.summary, JSON.stringify(r.change), r.letter, aiSource(c.env), nowIso()).run();
+  await trackUser(db, user.id, "review_generate");
   return state(c);
 });
 
@@ -278,6 +411,7 @@ app.post("/review/adopt", async c => {
   await db.prepare("UPDATE adjustments SET active=0 WHERE user_id=? AND goal_id=? AND source=?").bind(user.id, goal.id, tag).run();
   if (b.adopt) await applyChange(c, goal.id, JSON.parse(rev.edits_json), tag);
   await db.prepare("UPDATE reviews SET status=? WHERE id=?").bind(b.adopt ? "adopted" : "pending", rev.id).run();
+  await trackUser(db, user.id, "review_adopt", { adopt: !!b.adopt });
   return state(c);
 });
 
@@ -317,6 +451,18 @@ async function meet(c: Ctx) {
 app.post("/chat", async c => {
   const b = await body(c), user = c.get("user"), db = c.env.DB;
   const text = str(b.text, "消息", 500), intent = typeof b.intent === "string" ? b.intent : "free";
+  await trackUser(db, user.id, "chat_send", { intent });
+  if (crisisSignal(text)) {
+    // 命中危机信号：不调用模型、不角色扮演，回复固定的安全内容；当天不再发“完成任务”类的主动消息
+    await db.batch([
+      addMsg(c, "user", text),
+      addMsg(c, "companion", SAFETY_REPLY, { source: SAFETY_SOURCE, kind: "safety", at: new Date(Date.now() + 5).toISOString() }),
+      db.prepare("UPDATE users SET quiet_date=? WHERE id=?").bind(today(c), user.id),
+    ]);
+    c.set("user", { ...user, quietDate: today(c) });
+    await trackUser(db, user.id, "crisis_hit");
+    return state(c);
+  }
   const { history, memories } = await companionInputs(c);
   await addMsg(c, "user", text).run();
   const { ctx, next } = await todaySummary(c);
@@ -333,14 +479,27 @@ app.post("/chat", async c => {
   ]);
   await award(db, user, "chat", `${today(c)}:${Math.min(n, 5)}`, 2, today(c));
   await award(db, user, "firstChat", "once", 0, today(c), "第一次聊天");
+  await careIfLong(c);
   return state(c);
 });
+
+/** 当天聊天累计满 2 小时：伙伴用自己的口吻提一次去休息，一天最多一次，不锁功能。 */
+async function careIfLong(c: Ctx) {
+  const user = c.get("user"), db = c.env.DB, dayStart = new Date(Date.now() - 26 * 3600_000).toISOString();
+  const rows = (await db.prepare("SELECT created_at FROM messages WHERE user_id=? AND created_at>=? AND kind IN ('chat','safety') ORDER BY created_at").bind(user.id, dayStart).all<{ created_at: string }>()).results
+    .filter(r => todayIn(user.tz, new Date(r.created_at)) === today(c));
+  if (chatMinutes(rows.map(r => r.created_at)) < LONG_CHAT_MINUTES) return;
+  const cared = await db.prepare("SELECT created_at FROM messages WHERE user_id=? AND source=? AND created_at>=?").bind(user.id, CARE_SOURCE, dayStart).all<{ created_at: string }>();
+  if (cared.results.some(r => todayIn(user.tz, new Date(r.created_at)) === today(c))) return;
+  await addMsg(c, "companion", careLine(character(user.companionId).name, user.rel), { source: CARE_SOURCE, kind: "care", at: new Date(Date.now() + 20).toISOString() }).run();
+  await trackUser(db, user.id, "long_chat_nudge");
+}
 
 /** 伙伴主动开口：打开页面时和停留期间由前端调用，服务端按主动程度、时段和间隔决定这次要不要说话。 */
 const INVITE_QUOTA: Record<string, number> = { 安静: 0, 适度: 2, 活跃: 3 };
 app.post("/companion/checkin", async c => {
   const user = c.get("user"), db = c.env.DB, quota = INVITE_QUOTA[user.remind] ?? 2, hour = hourIn(user.tz), date = today(c);
-  if (!quota || hour < 7 || hour >= 23) return state(c);
+  if (!quota || hour < 7 || hour >= 23 || user.quietDate === date) return state(c);
   const recent = (await db.prepare("SELECT role, kind, source, created_at FROM messages WHERE user_id=? AND companion_id=? ORDER BY created_at DESC LIMIT 40").bind(user.id, user.companionId).all<{ role: string; kind: string; source: string; created_at: string }>()).results;
   const dayOf = (iso: string) => todayIn(user.tz, new Date(iso));
   // 初次见面的招呼不占主动次数
@@ -395,8 +554,17 @@ app.put("/companion", async c => {
   // 换伙伴时，性格底色回到新角色的默认值，除非这次一起指定
   const personality = b.personality === undefined ? (companionId === user.companionId ? user.personality : null) : b.personality === null ? null : oneOf(b.personality, "性格底色", PERSONALITY_IDS);
   const memoryOn = b.memoryOn === undefined ? user.memoryOn : !!b.memoryOn;
+  // 恋人关系和“反差浪漫”只对确认已满 18 岁的用户开放；确认一次即可，记下确认时间
+  let adult = user.adult;
+  if (!adult && ((rel === "恋人" && user.rel !== "恋人") || (personality === ROMANCE_PERSONALITY && user.personality !== ROMANCE_PERSONALITY))) {
+    if (b.confirmAdult !== true) throw new ApiError(403, "AGE_CONFIRM_REQUIRED", "这个选项只对已满 18 岁的用户开放，请先确认年龄。");
+    await limit(c, `adult:${user.id}`, 10, 60);
+    await c.env.DB.prepare("UPDATE users SET adult_at=? WHERE id=? AND adult_at IS NULL").bind(nowIso(), user.id).run();
+    await trackUser(c.env.DB, user.id, "adult_confirm");
+    adult = true;
+  }
   await c.env.DB.prepare("UPDATE users SET companion_id=?, rel=?, remind=?, personality=?, memory_on=? WHERE id=?").bind(companionId, rel, remind, personality, memoryOn ? 1 : 0, user.id).run();
-  c.set("user", { ...user, companionId, rel, remind, personality, memoryOn });
+  c.set("user", { ...user, companionId, rel, remind, personality, memoryOn, adult });
   if (await activeGoal(c.env.DB, user.id)) await meet(c);
   return state(c);
 });

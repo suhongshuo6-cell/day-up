@@ -91,7 +91,7 @@ function landing() {
       <div class="bd-grid">${D.companions.map((c, i) => `<article class="bd tilt rv" style="--d:${i};--acc:${c.accent};--tint:${c.tint}">
         <div class="bd-art">${av(c, 104)}</div><h3>${c.name}<small>${c.gender} · ${c.age}</small></h3><p class="bd-tag">${esc(c.tag)}</p>
         <p class="bd-say">“${esc(c.voice.tired)}”</p></article>`).join('')}</div>
-      <p class="bd-note rv">伙伴形象为原创占位插画，正式立绘另行制作。</p>
+      <p class="bd-note rv">伙伴均为原创角色，立绘与表情为原创插画。</p>
     </section>
 
     <section class="l-final rv">

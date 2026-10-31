@@ -87,7 +87,8 @@ button:disabled { cursor: not-allowed; }
 input, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 a { color: inherit; text-decoration: none; }
 h1, h2, h3, p { margin: 0; }
-h1, h2, h3 { letter-spacing: -.02em; font-weight: 650; }
+h1, h2, h3 { letter-spacing: -.02em; font-weight: 650; text-wrap: balance; }
+p { text-wrap: pretty; }
 ol, ul { margin: 0; padding: 0; list-style: none; }
 .ic { width: 18px; height: 18px; flex: none; }
 .num, .num * { font-variant-numeric: tabular-nums; }
@@ -112,6 +113,11 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .btn.primary:hover:not(:disabled) { box-shadow: 0 1px 0 rgba(255, 255, 255, .12) inset, 0 10px 28px -8px rgba(239, 90, 120, .55); }
 .btn.go, .btn.grad { background: var(--g-dawn); background-size: 160% 100%; color: #fff; box-shadow: 0 8px 22px -10px rgba(198, 79, 147, .7); transition: background-position .5s var(--ease), transform .18s var(--ease), box-shadow .25s; }
 .btn.go:hover, .btn.grad:hover { background-position: 100% 0; box-shadow: 0 12px 30px -10px rgba(255, 120, 60, .7); }
+/* 渐变按钮悬停时，一道高光从左扫到右 */
+.btn.go, .btn.grad { overflow: hidden; isolation: isolate; }
+.btn.go::after, .btn.grad::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .38) 50%, transparent 70%); transform: translateX(-110%); transition: transform .7s var(--ease); pointer-events: none; }
+.btn.go:hover::after, .btn.grad:hover::after { transform: translateX(110%); }
+.btn.primary { background-image: linear-gradient(180deg, rgba(255, 255, 255, .1), transparent 55%); }
 .btn.ghost { background: var(--card); border: 1px solid var(--line-2); box-shadow: var(--sh-1); }
 .btn.ghost:hover:not(:disabled) { background: var(--hover); border-color: var(--line-3); }
 .btn.soft { background: var(--soft); }
@@ -146,6 +152,11 @@ ol, ul { margin: 0; padding: 0; list-style: none; }
 .chip.accent { background: var(--acc-soft); color: var(--rose); }
 .chip.ok { background: var(--ok-soft); color: var(--ok); }
 .chip.demo { background: transparent; border: 1px dashed var(--line-3); color: var(--ink-3); font-weight: 500; }
+/* 顶栏“示例数据 · 登录”：一个带状态点的实心胶囊，而不是虚线小标签 */
+.chip.demo.top-demo { height: 34px; padding: 0 14px 0 12px; gap: 8px; border: 1px solid var(--line-2); background: var(--card); color: var(--ink-2); font-size: 13px; font-weight: 550; box-shadow: var(--sh-1); }
+.chip.demo.top-demo::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
+.chip.demo.top-demo b { color: var(--ink); font-weight: 650; }
+.chip.demo.top-demo i { width: 1px; height: 14px; background: var(--line-2); }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips.center { justify-content: center; }
 .chip-btn { height: 36px; padding: 0 15px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--card); font-size: 13.5px; font-weight: 550; transition: all .2s var(--ease); }
@@ -161,6 +172,11 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
   background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), var(--spot), transparent 70%);
 }
 .spot:hover::before { opacity: 1; }
+/* 可点的卡片：悬停时轻轻抬起，阴影变深 */
+@media (hover: hover) {
+  .card.spot { transition: transform .35s var(--ease), box-shadow .35s var(--ease), border-color .3s; }
+  .card.spot:hover { box-shadow: var(--sh-2); border-color: var(--line-2); }
+}
 .card-h { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .card-h h2 { font-size: 18px; }
 .card-h p { font-size: 13px; margin-top: 4px; }
@@ -230,9 +246,15 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 .sky-cloud.c2 { width: 30%; height: 12%; top: 40%; left: 40%; animation-duration: 52s; animation-delay: -20s; }
 @keyframes drift { from { transform: translateX(-20%); } to { transform: translateX(120%); } }
 .sky-hills { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 32%; }
-.sky-hills .h1 { fill: color-mix(in oklab, #1d1a4a, #b9577b calc(var(--p) * 100%)); opacity: .85; }
+.sky-hills .h1 { fill: color-mix(in oklab, #1d1a4a, #b9577b calc(var(--p) * 100%)); }
 .sky-hills .h2 { fill: color-mix(in oklab, #120f30, #7b3561 calc(var(--p) * 100%)); }
 .sky-shade { position: absolute; inset: 0; background: linear-gradient(100deg, rgba(8, 8, 26, .42) 0%, rgba(8, 8, 26, .12) 55%, transparent 80%); }
+/* 细颗粒：让渐变天空有胶片质感，不出现色带 */
+.sky::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .22; mix-blend-mode: overlay;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+/* 指针视差：星星、太阳、云按不同深度轻微移动（--px/--py 由 motion.js 的 tilt 写入，-1…1） */
+.sky-stars, .sky-cloud { translate: calc(var(--px, 0) * 10px) calc(var(--py, 0) * 6px); transition: translate .8s var(--ease); }
+.sky-sun { translate: calc(var(--px, 0) * -6px) calc(var(--py, 0) * -4px); transition: translate .8s var(--ease); }
 .glass { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; font-size: 12.5px; font-weight: 550; color: #fff; background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .18); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); white-space: nowrap; }
 .glass .ic { width: 14px; height: 14px; }
 
@@ -402,6 +424,7 @@ html.vt-zoom::view-transition-new(du-zoom) { height: 100%; object-fit: cover; an
   .spk { animation: fadeIn .3s both !important; }
   .spk .ch { animation: none !important; }
   .rv { transition: opacity .3s ease !important; transform: none !important; }
+  .sky-stars, .sky-cloud, .sky-sun, [data-tilt] { translate: none !important; rotate: none !important; }
 }
 
 /* ---------- 每天 3 / 5 件 · 方案依据 ---------- */

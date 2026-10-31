@@ -79,6 +79,8 @@ const DEMO_BOND = { xp: 150, level: 3, name: '默契', from: 120, next: 260, nex
   { title: '第一次，三件都完成了', date: '10/6' }, { title: '初次见面', date: '10/5' }] };
 const DEMO_MEM = [{ id: 'dm1', text: '周三、周五常加班，晚上九点后才有空' }, { id: 'dm2', text: '喜欢傍晚跑步，不喜欢早起' }];
 function fresh(goalId = 'run10k', view = 'landing') {
+  // 示例数据固定在一周的周六；登录后再看示例时，把真实日历换回示例日历
+  TODAY = 5; DATES = [26, 27, 28, 29, 30, 31, 1]; CAL = { ...CAL, dateLabel: '10 月 31 日 · 周六', weekLabel: '10/26 – 11/1' };
   return {
     live: false, view, tab: 'today', goalId, companionId: 'natsu', rel: '朋友', remind: '适度', personality: null, memoryOn: true,
     bond: DEMO_BOND, memories: DEMO_MEM.slice(), seenAt: 0,

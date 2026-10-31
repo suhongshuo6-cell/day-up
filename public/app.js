@@ -11,6 +11,7 @@ function render() {
   if (lastView !== S.view || (S.view === 'app' && lastTab !== S.tab)) window.scrollTo({ top: 0, behavior: 'instant' });
   lastView = S.view; lastTab = S.tab;
   animateCounts($app);
+  if (S.view === 'app') { revealTiles($app); restoreFocus(); }
   if (S.view === 'landing') { observeReveal(); observeLanding(); }
   onScroll();
   scrollChat();
@@ -82,6 +83,7 @@ function feedback(id, snap) {
   if (!line) { render(); return; }
   S.lastLine = line; seedChat(); S.chat.push({ f: 'c', t: line, src: '按你的记录回应' });
   if (S.live) push('POST', '/api/messages', { text: line });
+  if (done(t) && comebackMoment(t, snap)) { render(); return; }
   if (done(t)) {
     const n = active().length, all = allDone();
     island.show({ kind: 'done', icon: all ? I.sun : I.check, text: all ? `${NZ(n)}件都完成 · 太阳升起来了` : `第 ${doneCount()} 件完成 · 天又亮了一点`, sub: `${doneCount()}/${n} · ${t.title}`, progress: true, undo: snap });
@@ -102,35 +104,62 @@ function invite(text) {
   island.show({ kind: 'invite', companion: c, title: `${c.name} · 主动找你`, text: text.replace(/\n+/g, ' '), action: { label: '回复', run: () => go('chat') } });
 }
 
-/* ---------- 专注计时 ---------- */
+/* ---------- 专注计时 ----------
+   计时按开始时间戳推算（base + 经过的时间），刷新页面或切到后台都不会走偏；状态存在本机，刷新后回到晨光岛里继续。
+   连续计时超过 3 小时自动暂停，避免忘了关。“先做 2 分钟”到点后先停下，问继续还是到这就好。 */
 let tick = null;
-/** fromSel：从哪张卡片放大成计时页（任务卡、伙伴卡、对话里的任务卡片或晨光岛）。 */
-function startFocus(id, fromSel = `[data-key="task-${id}"]`) {
+const FOCUS_KEY = 'du-focus', FOCUS_MAX = 3 * 3600;
+const focusTotal = f => (f.two ? 120 : T(f.id).target * 60);
+const focusNow = f => Math.min(focusTotal(f), f.run ? f.base + (Date.now() - f.t0) / 1000 * f.speed : f.base);
+function anchorFocus(f) { f.base = focusNow(f); f.t0 = Date.now(); f.ranFrom = f.run ? f.ranFrom || Date.now() : null; saveFocus(); }
+function saveFocus() {
+  const f = UI.focus;
+  try { f ? localStorage.setItem(FOCUS_KEY, JSON.stringify({ id: f.id, base: f.base, t0: f.t0, run: f.run, speed: f.speed, two: f.two, live: S.live, goal: S.goalId, day: CAL.dateLabel, ranFrom: f.ranFrom })) : localStorage.removeItem(FOCUS_KEY); } catch (e) { /* 无痕模式等 */ }
+}
+function runFocus() {
+  clearInterval(tick);
+  tick = setInterval(() => {
+    const f = UI.focus; if (!f) return clearInterval(tick);
+    if (!f.run) return;
+    const total = focusTotal(f), was = f.el;
+    f.el = focusNow(f);
+    if (f.ranFrom && Date.now() - f.ranFrom > FOCUS_MAX * 1000 / f.speed) { f.run = false; anchorFocus(f); island.show({ kind: 'info', icon: I.pause, text: '计时已经走了 3 个小时，先帮你暂停了', sub: '回来后点继续，或结束并记录' }); }
+    if (was < total && f.el >= total) {
+      if (f.two) { f.run = false; f.ask = true; anchorFocus(f); if (f.min) ACTIONS.fRestore(); else renderLayers(); return; }
+      if (f.min) island.show({ kind: 'done', icon: I.timer, text: `「${T(f.id).title}」专注完成`, sub: '点一下回去记录', progress: true, action: { label: '记录', run: () => ACTIONS.fRestore() } });
+      else setTimeout(() => burstAt(document.querySelector('.f-ring'), 36, 2.6), 60);
+    }
+    f.min ? island.sync() : renderLayers();
+  }, 250);
+}
+/** fromSel：从哪张卡片放大成计时页（任务卡、伙伴卡、对话里的任务卡片或晨光岛）。two：先做 2 分钟。 */
+function startFocus(id, fromSel = `[data-key="task-${id}"]`, two = false) {
   const t = T(id);
   const open = () => {
     UI.sheet = null; island.drop('invite');
-    UI.focus = { id, el: (t.kind === 'duration' ? t.progress : 0) * 60, run: true, speed: 1, snap: snapshot(), vt: !!document.startViewTransition && !reduced() };
-    clearInterval(tick);
-    tick = setInterval(() => {
-      const f = UI.focus; if (!f) return clearInterval(tick);
-      if (!f.run) return;
-      const total = T(f.id).target * 60, was = f.el;
-      f.el = Math.min(total, f.el + .25 * f.speed);
-      if (was < total && f.el >= total) {
-        if (f.min) island.show({ kind: 'done', icon: I.timer, text: `「${T(f.id).title}」专注完成`, sub: '点一下回去记录', progress: true, action: { label: '记录', run: () => ACTIONS.fRestore() } });
-        else setTimeout(() => burstAt(document.querySelector('.f-ring'), 36, 2.6), 60);
-      }
-      f.min ? island.sync() : renderLayers();
-    }, 250);
+    const base = two ? 0 : (t.kind === 'duration' ? t.progress : 0) * 60;
+    UI.focus = { id, el: base, base, t0: Date.now(), ranFrom: Date.now(), run: true, speed: 1, two, snap: snapshot(), vt: !!document.startViewTransition && !reduced() };
+    saveFocus(); runFocus();
+    track(two ? 'two_min_start' : 'focus_start');
     render();
   };
   zoom(fromSel, open, '.focus');
+}
+/** 刷新后恢复没结束的计时：收在晨光岛里，不打断页面 */
+function restoreFocus() {
+  if (UI.focus || UI.focusTried || S.view !== 'app') return;
+  UI.focusTried = true;
+  let o = null; try { o = JSON.parse(localStorage.getItem(FOCUS_KEY)); } catch (e) { /* 忽略 */ }
+  if (!o || o.live !== S.live || o.goal !== S.goalId || o.day !== CAL.dateLabel || !G().tasks.some(t => t.id === o.id) || done(T(o.id))) { try { localStorage.removeItem(FOCUS_KEY); } catch (e) { /* 忽略 */ } return; }
+  const f = { ...o, el: 0, snap: snapshot(), min: true, vt: true };
+  if (f.run && f.ranFrom && Date.now() - f.ranFrom > FOCUS_MAX * 1000 / f.speed) { f.base = Math.min(focusTotal(f), f.base + FOCUS_MAX - (f.t0 - f.ranFrom) / 1000 * f.speed); f.run = false; }
+  f.el = focusNow(f); UI.focus = f; runFocus(); island.sync();
 }
 /** 关掉计时页：画面缩回任务卡；after 在同一帧里写入记录。 */
 function endFocus(after) {
   const f = UI.focus; if (!f) return;
   clearInterval(tick);
-  const close = () => { UI.focus = null; after(f); };
+  const close = () => { UI.focus = null; saveFocus(); after(f); };
   if (f.min || !document.startViewTransition || reduced()) {
     if (f.min) return close();
     f.out = true; renderLayers();
@@ -184,13 +213,15 @@ const ACTIONS = {
     closeSheet(s => { if (s.type === 'task' && s.snap !== snapshot()) feedback(s.id, s.snap); else render(); });
   },
   startTask: (v, b) => { const k = b && b.closest('[data-key]'); startFocus(v, k && !k.closest('#island') ? `[data-key="${k.dataset.key}"]` : undefined); },
+  twoMin: v => startFocus(v, `[data-key="task-${v}"]`, true),
   zoomStage: () => zoomTab('goal', '[data-key="stage"]', '[data-key="road"]'),
   zoomBuddy: () => zoomTab('chat', '[data-key="buddy"]', '[data-key="chat-main"]'),
   voice: v => Voice.toggle(v, () => {
-    const cur = v === 'note' ? (st(UI.sheet.id).note || '') : (UI.cdraft || '');
+    const cur = v === 'note' ? (st(UI.sheet.id).note || '') : v === 'wnote' ? ((UI.rh || {}).note || '') : (UI.cdraft || '');
     return cur && !/\s$/.test(cur) ? cur + ' ' : cur;
   }, text => {
     if (v === 'note' && UI.sheet) { const id = UI.sheet.id; st(id).note = text; renderLayers(); clearTimeout(UI.noteT); UI.noteT = setTimeout(() => syncTask(id), 600); }
+    else if (v === 'wnote') { (UI.rh = UI.rh || {}).note = text; render(); }
     else { UI.cdraft = text; render(); }
   }),
   say: v => say(v),
@@ -271,15 +302,19 @@ const ACTIONS = {
     const ok = () => island.show({ kind: 'ok', icon: I.sliders, text: '调整已采纳，从下周起生效', sub: '历史记录不变', progress: true });
     if (S.live) { const id = UI.sheet.draftId; return closeSheet(async () => { S.tab = 'goal'; render(); const d = await push('POST', '/api/adjust/apply', { draftId: id }); if (d) ok(); }); }
     S.adjusted = true; S.adopted = true; closeSheet(() => { S.selDay = 6; S.tab = 'goal'; render(); ok(); }); },
-  fToggle: () => { UI.focus.run = !UI.focus.run; renderLayers(); },
-  fSpeed: () => { UI.focus.speed = UI.focus.speed > 1 ? 1 : 60; renderLayers(); },
+  fToggle: () => { const f = UI.focus; anchorFocus(f); f.run = !f.run; f.ranFrom = f.run ? Date.now() : null; saveFocus(); renderLayers(); },
+  fSpeed: () => { const f = UI.focus; if (S.live) return; anchorFocus(f); f.speed = f.speed > 1 ? 1 : 60; f.ranFrom = f.run ? Date.now() : null; saveFocus(); renderLayers(); },
+  fCue: () => { const off = !cueOff(); try { localStorage.setItem('du-cue', off ? '0' : '1'); } catch (e) { /* 忽略 */ } if (off) track('companion_cue_off'); renderLayers(); },
+  // 先做 2 分钟到点：继续就把这件做完整，到这就好就按已做的时间记一部分
+  fGoOn: () => { const f = UI.focus; f.two = false; f.ask = false; f.base = f.el; f.t0 = Date.now(); f.run = true; f.ranFrom = Date.now(); saveFocus(); runFocus(); renderLayers(); },
   fCancel: () => endFocus(() => render()),
   fEnd: () => {
     const wasAll = allDone(), id = UI.focus && UI.focus.id;
     endFocus(f => {
       const t = T(f.id), min = Math.round(f.el / 60);
-      if (t.kind === 'duration') st(f.id).progress = Math.min(t.target, Math.max(t.progress, min));
-      else st(f.id).progress = t.target;
+      if (t.kind === 'duration') st(f.id).progress = Math.min(t.target, Math.max(t.progress, f.two ? Math.max(1, min) : min));
+      else if (!f.two) st(f.id).progress = t.target;
+      track(done(T(f.id)) ? 'focus_done' : 'focus_partial', { two: !!f.two });
       syncTask(f.id); feedback(f.id, f.snap);
     });
     setTimeout(() => {
@@ -296,7 +331,7 @@ const ACTIONS = {
     if (!ME) { UI.auth = { mode: 'register', next: 'onboard' }; S.view = 'auth'; UI.sheet = null; return render(); }
     S.view = 'onboard'; S.ob = freshOb(); UI.sheet = null; render(); focusWish(); },
   demo: () => {
-    const g = S.goalId === 'live' ? 'run10k' : S.goalId; S = fresh(g, 'app'); render(); toast('已载入示例：第 27 天的进度与记录（演示数据）');
+    const g = S.goalId === 'live' ? 'run10k' : S.goalId; S = fresh(g, 'app'); render(); track('demo_open'); toast('已载入示例：第 27 天的进度与记录（演示数据）');
     // 演示伙伴主动开口：真实账号里由服务器按时段和主动程度决定
     setTimeout(() => { if (!S.live && S.view === 'app' && S.tab !== 'chat') invite(C().lines.greet(USER)); }, 4500);
   },
@@ -340,6 +375,7 @@ const ACTIONS = {
     if (d && d.recount) toast(`${(d.recount.note || `已改成每天${NZ(n)}件`).replace(/[。.！!]+$/, '')}${d.recount.from === 'today' ? '，今天起生效' : '。今天已经开始记录，明天起生效'}`, C());
   },
   obFinish: v => {
+    if (v !== 'skip' && UI.cast && needAdult(UI.cast) && !UI.cast.adultOk) return toast('请先确认已年满 18 周岁，或换一种相处方式', 'err');
     if (S.live) {
       if (!UI.draft) { S.ob.step = 2; return render(); }
       const sw = Object.keys(S.ob.swapped).filter(k => S.ob.swapped[k]);
@@ -382,6 +418,7 @@ document.addEventListener('input', e => {
   if (k === 'atext') { UI.sheet.text = val.trim(); sync('[data-a="adjustGen"]', UI.sheet.text); }
   if (k === 'palq') { UI.palette.q = val; UI.palette.i = 0; renderLayers(); }
   if (k === 'cdraft') UI.cdraft = val;
+  if (k === 'wnote') (UI.rh = UI.rh || {}).note = val;
   save();
 });
 document.addEventListener('submit', e => {

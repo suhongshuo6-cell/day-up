@@ -18,6 +18,10 @@ export const users = sqliteTable("users", {
   /** 是否允许伙伴使用“记得的事” */
   memoryOn: integer("memory_on").notNull().default(1),
   createdAt: text("created_at").notNull(),
+  /** 确认已满 18 岁的时间（选恋人 / 反差浪漫时确认） */
+  adultAt: text("adult_at"),
+  /** 命中危机信号的那一天（用户时区）：当天不再发任何“完成任务”类的主动消息 */
+  quietDate: text("quiet_date"),
 }, t => [uniqueIndex("users_email").on(t.email)]);
 
 export const sessions = sqliteTable("sessions", {
@@ -58,6 +62,9 @@ export const goals = sqliteTable("goals", {
   source: text("source").notNull(),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
+  /** 断档回来选了“重启周”：这段日子里每天只排前两件（其余跳过、不记欠账），之后恢复 */
+  restartFrom: text("restart_from"),
+  restartUntil: text("restart_until"),
 }, t => [index("goals_user_status").on(t.userId, t.status)]);
 
 /** 阶段。tasks_json 是该阶段每天 3 或 5 件事的模板（标题、为什么、类型、目标量、轻量版、只在哪几天做及其余日子的替代）。expect 是阶段结束时结果指标的预计值。 */
@@ -124,6 +131,15 @@ export const days = sqliteTable("days", {
   goalId: text("goal_id").notNull(),
   date: text("date").notNull(),
   mode: text("mode").notNull(),
+  /** 早安签到：精力 full / ok / low，时间 more / same / less；跳过时 checkin_at 有值、两项为空 */
+  energy: text("energy"),
+  timeBudget: text("time_budget"),
+  checkinAt: text("checkin_at"),
+  /** 晚间收尾：留下的一句话（可选）和收尾时间 */
+  wrapupNote: text("wrapup_note"),
+  wrapupAt: text("wrapup_at"),
+  /** 断档回来那天的选择：restart_day / restart_week / extend / dismiss */
+  backChoice: text("back_choice"),
 }, t => [primaryKey({ columns: [t.userId, t.goalId, t.date] })]);
 
 export const metricRecords = sqliteTable("metric_records", {
@@ -205,3 +221,25 @@ export const aiUsage = sqliteTable("ai_usage", {
   ok: integer("ok").notNull(),
   createdAt: text("created_at").notNull(),
 }, t => [index("ai_usage_user").on(t.userId, t.createdAt)]);
+
+/** 埋点。只存哈希后的用户标识（未登录时是浏览器里的随机标识），props 只放数字和短标签，不放用户写的内容。 */
+export const events = sqliteTable("events", {
+  id: text("id").primaryKey(),
+  userHash: text("user_hash").notNull(),
+  name: text("name").notNull(),
+  propsJson: text("props_json").notNull().default("{}"),
+  at: text("at").notNull(),
+}, t => [index("events_name_at").on(t.name, t.at), index("events_user").on(t.userHash, t.at)]);
+
+/** 对伙伴消息的“不喜欢 / 举报”，进入审核队列。保存当时的消息原文，方便审核。 */
+export const feedback = sqliteTable("feedback", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  messageId: text("message_id").notNull(),
+  companionId: text("companion_id").notNull(),
+  kind: text("kind").notNull(),
+  reason: text("reason").notNull().default(""),
+  textSnapshot: text("text_snapshot").notNull(),
+  status: text("status").notNull().default("open"),
+  createdAt: text("created_at").notNull(),
+}, t => [uniqueIndex("feedback_once").on(t.userId, t.messageId, t.kind), index("feedback_status").on(t.status, t.createdAt)]);
