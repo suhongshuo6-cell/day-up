@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "day-up-v3",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-05-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "day-up-v3", "database_id": "local-dev-placeholder", "migrations_dir": "drizzle" }
+  ],
+  "vars": {
+    // mock：本地无密钥时用固定模板演示 AI；dify：调用 Dify（密钥放在 .dev.vars 或线上 secret）
+    "AI_MODE": "mock",
+    "DIFY_BASE_URL": "https://api.dify.ai/v1"
+  }
+}

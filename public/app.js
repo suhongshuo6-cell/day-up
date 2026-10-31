@@ -1,0 +1,367 @@
+/* Day UP V3 · 渲染、动作与事件 */
+'use strict';
+
+const $app = document.getElementById('app'), $layer = document.getElementById('layer');
+let lastView = null, lastTab = null;
+
+function render() {
+  document.body.dataset.view = S.view;
+  patch($app, S.view === 'boot' ? `<div class="boot" data-key="boot">${logo(44)}</div>` : S.view === 'landing' ? landing() : S.view === 'onboard' ? onboard() : S.view === 'auth' ? authView() : shell());
+  renderLayers();
+  if (lastView !== S.view || (S.view === 'app' && lastTab !== S.tab)) window.scrollTo(0, 0);
+  lastView = S.view; lastTab = S.tab;
+  animateCounts($app);
+  if (S.view === 'landing') observeReveal();
+  scrollChat();
+  save();
+}
+function renderLayers() {
+  patch($layer, layers());
+  animateCounts($layer);
+  document.body.classList.toggle('locked', !!(UI.sheet || UI.focus || UI.palette));
+}
+function scrollChat() {
+  const m = document.getElementById('msgs'); if (!m) return;
+  const n = m.childElementCount; if (n === m._n) return;
+  const first = m._n == null; m._n = n;
+  m.scrollTo({ top: m.scrollHeight, behavior: first || reduced() ? 'auto' : 'smooth' });
+}
+
+/* ---------- 小工具 ---------- */
+const snapshot = () => JSON.stringify({ tasks: S.tasks, mode: S.mode });
+function restore(snap) { const o = JSON.parse(snap); S.tasks = o.tasks; S.mode = o.mode; }
+function go(tab) { UI.sheet = null; UI.cast = null; S.tab = tab; if (tab === 'chat') { S.lastLine = null; S.seenAt = Date.now(); UI.invite = null; } if (S.view !== 'app') S.view = 'app'; render(); }
+function openSheet(type, id = 't1') {
+  UI.sheet = { type, key: type + Date.now(), id, step: 1 };
+  if (type === 'task') UI.sheet.snap = snapshot();
+  renderLayers();
+  requestAnimationFrame(() => document.querySelector('.drawer .icon-btn')?.focus({ preventScroll: true }));
+}
+function closeSheet(after) {
+  const sh = UI.sheet; if (!sh || sh.out) return;
+  sh.out = true; renderLayers();
+  setTimeout(() => { if (UI.sheet === sh) UI.sheet = null; after ? after(sh) : render(); }, reduced() ? 0 : 240);
+}
+function switchGoal(id) {
+  const c = S.companionId, view = S.view === 'landing' ? 'app' : S.view, tab = S.tab;
+  S = fresh(id, view); S.companionId = c; S.tab = tab; UI.sheet = null; render();
+  toast(`已切换示例：${G().title}`);
+}
+function setBuddy(id) { S.companionId = id; S.personality = null; S.chat = null; S.lastLine = null; render(); if (S.live) push('PUT', '/api/companion', { companionId: id, personality: null }); }
+
+/* 完成时的反馈：光点 + 伙伴一句话 + 可撤销 */
+function celebrate(id, rect, wasAll) {
+  if (!done(T(id)) || !rect) return;
+  burst(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  if (!wasAll && allDone()) setTimeout(() => burstAt(document.querySelector('.hero-sky .hs-ring'), 42, 2.4), 260);
+}
+function feedback(id, snap) {
+  const c = C(), t = T(id);
+  let line = done(t) ? c.lines.done(t.title) : t.progress > 0 ? c.lines.partial(t.title) : null;
+  if (allDone()) line = c.lines.allDone;
+  if (!line) { render(); return; }
+  S.lastLine = line; seedChat(); S.chat.push({ f: 'c', t: line, src: '按你的记录回应' });
+  if (S.live) push('POST', '/api/messages', { text: line });
+  toast(line, c, snap);
+}
+
+/* ---------- 专注计时 ---------- */
+let tick = null;
+function startFocus(id) {
+  const t = T(id);
+  UI.sheet = null;
+  UI.focus = { id, el: (t.kind === 'duration' ? t.progress : 0) * 60, run: true, speed: 1, snap: snapshot() };
+  clearInterval(tick);
+  tick = setInterval(() => {
+    const f = UI.focus; if (!f) return clearInterval(tick);
+    if (!f.run) return;
+    const total = T(f.id).target * 60, was = f.el;
+    f.el = Math.min(total, f.el + .25 * f.speed);
+    if (was < total && f.el >= total) setTimeout(() => burstAt(document.querySelector('.f-ring'), 36, 2.6), 60);
+    renderLayers();
+  }, 250);
+  render();
+}
+function endFocus(after) {
+  const f = UI.focus; if (!f) return;
+  clearInterval(tick); f.out = true; renderLayers();
+  setTimeout(() => { UI.focus = null; after(f); }, reduced() ? 0 : 280);
+}
+
+/* ---------- 伙伴对话 ---------- */
+function say(intent, text) {
+  seedChat();
+  const c = C(), nt = nextTask();
+  const said = { start: '陪我开始下一件', tired: '今天有点累', stuck: '我卡住了', chat: '今天只想聊聊' }[intent] || text;
+  S.chat.push({ f: 'u', t: said });
+  UI.typing = true; render();
+  if (S.live) {
+    // 记下已有消息，新到的伙伴消息按顺序逐条出现，像真的在打字发来
+    UI.known = new Set(S.chat.map(m => m.id).filter(Boolean));
+    push('POST', '/api/chat', { text: said, intent }).finally(() => { UI.typing = false; render(); setTimeout(() => { UI.known = null; }, 5000); });
+    return;
+  }
+  setTimeout(() => {
+    UI.typing = false; UI.revealFrom = S.chat.length; setTimeout(() => { UI.revealFrom = null; }, 5000);
+    const src = '演示回复 · 正式版由伙伴模型生成';
+    if (intent === 'start' && nt) { S.chat.push({ f: 'c', t: c.lines.start(nt.title), src }); S.chat.push({ card: nt.id }); }
+    else if (intent === 'tired') { S.chat.push({ f: 'c', t: c.lines.tired, src }); S.chat.push({ opts: [['mode', 'light', '换成轻量版'], ['mode', 'one', '只做一件'], ['mode', 'rest', '今天休息']] }); }
+    else if (intent === 'stuck') { S.chat.push({ f: 'c', t: c.lines.stuck, src }); if (nt) S.chat.push({ card: nt.id }); }
+    else if (intent === 'chat') S.chat.push({ f: 'c', t: c.lines.chat, src });
+    else S.chat.push({ f: 'c', t: c.lines.free, src });
+    render();
+  }, 900);
+}
+
+/* ---------- 动作 ---------- */
+const ACTIONS = {
+  tab: v => go(v),
+  landing: () => { UI.sheet = null; S.view = 'landing'; render(); },
+  top: () => window.scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' }),
+  theme: (v, b, e) => switchTheme(isDark() ? 'light' : 'dark', e ? e.clientX : innerWidth / 2, e ? e.clientY : 40),
+  palette: () => { UI.palette = { q: '', i: 0 }; renderLayers(); requestAnimationFrame(() => document.getElementById('palq')?.focus()); },
+  palClose: () => { if (!UI.palette || UI.palette.out) return; UI.palette.out = true; renderLayers(); setTimeout(() => { UI.palette = null; renderLayers(); }, reduced() ? 0 : 160); },
+  palRun: v => { const x = paletteItems()[+v]; UI.palette = null; renderLayers(); if (x) x[3](); },
+  reset: () => { const g = S.goalId === 'live' ? 'run10k' : S.goalId; S = fresh(g, 'app'); UI.sheet = null; render(); toast('演示数据已重置'); },
+  demoTick: (v, b) => {
+    const r = b.getBoundingClientRect(); UI.demo[+v] = !UI.demo[+v]; render();
+    if (UI.demo[+v]) { burst(r.left + 24, r.top + r.height / 2, 14); if (UI.demo.every(Boolean)) setTimeout(() => burstAt(document.querySelector('.hd-count'), 40, 2.2), 240); }
+  },
+  sheet: (v, b) => openSheet(v, b && b.dataset.id),
+  close: () => {
+    const sh = UI.sheet; if (!sh) return;
+    closeSheet(s => { if (s.type === 'task' && s.snap !== snapshot()) feedback(s.id, s.snap); else render(); });
+  },
+  startTask: v => startFocus(v),
+  say: v => say(v),
+  inc: (v, b) => {
+    const snap = snapshot(), r = b.getBoundingClientRect(), wasAll = allDone(), t = T(v);
+    st(v).progress = Math.min(t.target, t.progress + (t.target > 10 ? 5 : 1));
+    syncTask(v); feedback(v, snap); celebrate(v, r, wasAll);
+  },
+  toggle: (v, b) => {
+    const snap = snapshot(), r = b.querySelector('.cbx')?.getBoundingClientRect() || b.getBoundingClientRect(), wasAll = allDone(), t = T(v);
+    st(v).progress = done(t) ? 0 : 1;
+    syncTask(v);
+    if (done(T(v))) { feedback(v, snap); celebrate(v, r, wasAll); } else render();
+  },
+  adj: v => {
+    const t = T(UI.sheet.id), s0 = st(t.id);
+    if (v === 'full') s0.progress = t.target; else if (v === 'zero') s0.progress = 0;
+    else s0.progress = Math.max(0, Math.min(t.target, t.progress + +v));
+    render(); syncTask(t.id);
+  },
+  set: v => { st(UI.sheet.id).progress = +v; render(); syncTask(UI.sheet.id); },
+  light: () => { const s0 = st(UI.sheet.id); s0.light = !s0.light; render(); syncTask(UI.sheet.id); },
+  skipTask: () => { const s0 = st(UI.sheet.id); s0.skip = !s0.skip; syncTask(UI.sheet.id); closeSheet(() => toast(s0.skip ? '今天跳过这件，不记欠账' : '已恢复')); },
+  stuck: () => closeSheet(() => { S.tab = 'chat'; S.lastLine = null; say('stuck'); }),
+  mode: v => {
+    const snap = snapshot(), c = C();
+    S.mode = v;
+    S.tasks.forEach((t, i) => { t.light = v === 'light'; t.skip = v === 'one' ? i > 0 : false; });
+    const line = { normal: '好，按原计划来。', light: c.lines.tired, one: c.lines.tired, rest: c.lines.rest }[v];
+    S.lastLine = v === 'normal' ? null : line;
+    if (S.live) push('PUT', '/api/today/mode', { mode: v });
+    const fin = () => toast(line, c, snap);
+    UI.sheet ? closeSheet(fin) : fin();
+  },
+  undo: v => {
+    const x = UI.toasts.find(y => y.id === +v); if (!x || !x.undo) return;
+    restore(x.undo); UI.toasts = UI.toasts.filter(y => y !== x); S.lastLine = null; render();
+    if (S.live) push('POST', '/api/today/restore', { mode: S.mode, tasks: S.tasks });
+  },
+  toast: v => toast(v),
+  day: v => { S.selDay = +v; render(); },
+  rseg: v => { S.reviewSeg = v; render(); },
+  adopt: (v, b) => {
+    const r = b.getBoundingClientRect();
+    S.adopted = v === '1'; S.adjusted = S.adopted; render();
+    if (S.live) push('POST', '/api/review/adopt', { adopt: S.adopted });
+    if (S.adopted) { burst(r.left + r.width / 2, r.top + r.height / 2, 16); toast('已加入下周计划。目标页「本周」可预览新安排', C()); }
+  },
+  saveResult: () => {
+    const v = +UI.sheet.val, note = UI.sheet.note || '';
+    if (S.live) push('POST', '/api/metrics', { value: v, note });
+    else (S.extra[S.goalId] = S.extra[S.goalId] || []).push(['今天', v]);
+    closeSheet(() => { S.tab = 'goal'; toast(`已记录：${G().metric.name} ${v} ${G().metric.unit}`, C()); });
+  },
+  feel: v => { UI.sheet.feel = v; renderLayers(); },
+  stageNext: () => { S.stageResult = UI.sheet.res; UI.sheet.step = 2; renderLayers(); },
+  stageConfirm: (v, b) => {
+    const r = b.getBoundingClientRect();
+    if (S.live) {
+      const feel = UI.sheet.feel || '';
+      return closeSheet(async () => { S.tab = 'goal'; render(); const d = await push('POST', '/api/stage/advance', { evidence: S.stageResult, feel }); if (d) { toast(d.goal.nextStage || curStage().status === 'current' ? `已进入阶段 ${curStage().n}「${curStage().title}」，新的每日安排明天起生效` : '整条路线都走完了，了不起', C()); burst(r.left + r.width / 2, r.top, 30, 1.8); } });
+    }
+    S.stageDone = true;
+    closeSheet(() => { S.tab = 'goal'; toast(`已进入阶段 ${curStage().n}「${curStage().title}」，新的每日安排明天起生效`, C()); burst(r.left + r.width / 2, r.top, 30, 1.8); });
+  },
+  atext: v => { UI.sheet.text = v; renderLayers(); },
+  adjustGen: () => {
+    UI.sheet.step = 1.5; renderLayers();
+    if (S.live) {
+      const sh = UI.sheet;
+      return API.req('POST', '/api/adjust/preview', { text: sh.text }).then(d => { if (UI.sheet !== sh) return; Object.assign(sh, { step: 2, change: d.change, draftId: d.draftId, src: d.source }); renderLayers(); })
+        .catch(e => { if (UI.sheet === sh) { sh.step = 1; renderLayers(); } handleErr(e, false); });
+    }
+    setTimeout(() => { if (UI.sheet && UI.sheet.type === 'adjust') { UI.sheet.step = 2; renderLayers(); } }, 1400);
+  },
+  adjustApply: () => {
+    if (S.live) { const id = UI.sheet.draftId; return closeSheet(async () => { S.tab = 'goal'; render(); const d = await push('POST', '/api/adjust/apply', { draftId: id }); if (d) toast('已应用到下周起的计划，历史记录不变', C()); }); }
+    S.adjusted = true; S.adopted = true; closeSheet(() => { S.selDay = 6; S.tab = 'goal'; toast('已应用到下周起的计划，历史记录不变', C()); }); },
+  fToggle: () => { UI.focus.run = !UI.focus.run; renderLayers(); },
+  fSpeed: () => { UI.focus.speed = UI.focus.speed > 1 ? 1 : 60; renderLayers(); },
+  fCancel: () => endFocus(() => render()),
+  fEnd: () => endFocus(f => {
+    const t = T(f.id), min = Math.round(f.el / 60), wasAll = allDone();
+    if (t.kind === 'duration') st(f.id).progress = Math.min(t.target, Math.max(t.progress, min));
+    else st(f.id).progress = t.target;
+    syncTask(f.id); feedback(f.id, f.snap);
+    if (done(T(f.id))) setTimeout(() => {
+      const card = document.querySelector(`[data-key="task-${f.id}"]`);
+      burstAt(card, 20, 1.4);
+      if (allDone() && !wasAll) setTimeout(() => burstAt(document.querySelector('.hero-sky .hs-ring'), 42, 2.4), 260);
+    }, 120);
+  }),
+  // 建目标
+  obStart: () => {
+    if (!ME) { UI.auth = { mode: 'register', next: 'onboard' }; S.view = 'auth'; UI.sheet = null; return render(); }
+    S.view = 'onboard'; S.ob = freshOb(); UI.sheet = null; render(); focusWish(); },
+  demo: () => {
+    const g = S.goalId === 'live' ? 'run10k' : S.goalId; S = fresh(g, 'app'); render(); toast('已载入示例：第 27 天的进度与记录（演示数据）');
+    // 演示伙伴主动开口：真实账号里由服务器按时段和主动程度决定
+    setTimeout(() => { if (!S.live && S.view === 'app' && S.tab !== 'chat') { UI.invite = { id: Date.now(), text: C().lines.greet(USER) }; renderLayers(); } }, 4500);
+  },
+  obPick: v => { S.ob.pick = v; S.ob.wish = EX.find(x => x[0] === v)[2]; render(); },
+  obSet: (v, b) => { S.ob[b.dataset.k] = +v; render(); },
+  obBack: () => { if (S.ob.step <= 1) S.view = 'landing'; else S.ob.step = S.ob.step === 4 ? 2 : S.ob.step - 1; render(); },
+  obNext: () => { if (S.ob.step === 1 && !S.ob.wish.trim()) return; S.ob.step++; if (S.ob.step === 5) UI.cast = castState('onboard'); render(); },
+  obGen: () => {
+    S.ob.step = 3; UI.gen = 0; render();
+    if (S.live) {
+      const o = S.ob, tick = setInterval(() => { if (UI.gen < 3) { UI.gen++; render(); } }, 900);
+      return API.req('POST', '/api/drafts', { wish: o.wish, start: o.start, time: o.time, weeks: o.weeks, count: o.count, limit: o.limit })
+        .then(d => { UI.draft = { id: d.draftId, plan: d.plan, source: d.source }; UI.gen = 4; render(); setTimeout(() => { S.ob.step = 4; S.ob.swapped = {}; render(); }, 450); })
+        .catch(e => { S.ob.step = 2; render(); handleErr(e, false); })
+        .finally(() => clearInterval(tick));
+    }
+    const step = () => { UI.gen++; render(); if (UI.gen >= 4) setTimeout(() => { S.ob.step = 4; render(); }, 450); else setTimeout(step, 620); };
+    setTimeout(step, 620);
+  },
+  obSwap: v => { S.ob.swapped[v] = !S.ob.swapped[v]; render(); },
+  obCount: v => {
+    const n = +v, cur = S.live && UI.draft ? UI.draft.plan.stages[0].tasks.length : S.ob.count;
+    S.ob.count = n;
+    if (n === cur) return render();
+    if (S.live && UI.draft) return revisePlan('', n);
+    S.ob.swapped = {}; render();
+  },
+  goalCount: async v => {
+    const n = +v; if (n === N() || UI.busy) return;
+    if (!S.live) return toast(`示例目标固定为每天三件。登录后建自己的目标，就可以在这里切换${NZ(n)}件`);
+    UI.busy = 'count'; render();
+    const d = await push('POST', '/api/goal/count', { count: n });
+    UI.busy = null; render();
+    if (d && d.recount) toast(`${(d.recount.note || `已改成每天${NZ(n)}件`).replace(/[。.！!]+$/, '')}${d.recount.from === 'today' ? '，今天起生效' : '。今天已经开始记录，明天起生效'}`, C());
+  },
+  obFinish: v => {
+    if (S.live) {
+      if (!UI.draft) { S.ob.step = 2; return render(); }
+      const sw = Object.keys(S.ob.swapped).filter(k => S.ob.swapped[k]);
+      const cv = UI.cast;
+      return push('POST', '/api/goals', { draftId: UI.draft.id, swapped: sw, ...(v === 'skip' || !cv ? {} : { companionId: cv.pick }) }, { enter: true })
+        .then(d => {
+          if (!d) return;
+          if (v !== 'skip' && cv) applyCast(cv);
+          UI.draft = null; UI.cast = null; S.tab = 'today'; render(); toast('方案已生效，今天的事已经排好', C());
+          setTimeout(() => { if (S.chat && S.chat.length) UI.invite = { id: Date.now(), text: S.chat[S.chat.length - 1].t }; renderLayers(); }, 1800);
+        });
+    }
+    const gid = pickGoal(), cv = UI.cast, sw = S.ob.swapped;
+    S = fresh(gid, 'app');
+    if (v !== 'skip' && cv) applyCast(cv);
+    UI.cast = null;
+    S.tasks.forEach(t => { if (sw[t.id]) t.light = true; });
+    render(); toast('方案已生效。为方便体验，已载入第 27 天的示例记录', C());
+  },
+};
+const focusWish = () => requestAnimationFrame(() => document.querySelector('[data-in="wish"]')?.focus({ preventScroll: true }));
+
+/* ---------- 事件 ---------- */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
+  const act = ACTIONS[b.dataset.a]; if (!act) return;
+  e.preventDefault(); act(b.dataset.v, b, e);
+});
+document.addEventListener('input', e => {
+  const k = e.target.dataset.in; if (!k) return;
+  const val = e.target.value;
+  const sync = (sel, ok) => { const el = document.querySelector(sel); if (el) el.disabled = !ok; };
+  if (k === 'wish') { S.ob.wish = val; if (!EX.find(x => x[2] === val)) S.ob.pick = null; render(); }
+  if (k === 'start' || k === 'limit') S.ob[k] = val;
+  if (k === 'note') { const id = UI.sheet.id; st(id).note = val; clearTimeout(UI.noteT); UI.noteT = setTimeout(() => syncTask(id), 600); }
+  if (k === 'rnote') UI.sheet.note = val;
+  if (k === 'aEmail' || k === 'aName' || k === 'aPass') UI.auth[{ aEmail: 'email', aName: 'name', aPass: 'pass' }[k]] = val;
+  if (k === 'rval') { UI.sheet.val = val.trim(); sync('[data-a="saveResult"]', UI.sheet.val && !isNaN(+UI.sheet.val)); }
+  if (k === 'sres') { UI.sheet.res = val.trim(); sync('[data-a="stageNext"]', UI.sheet.res && UI.sheet.feel !== '有疼痛'); }
+  if (k === 'atext') { UI.sheet.text = val.trim(); sync('[data-a="adjustGen"]', UI.sheet.text); }
+  if (k === 'palq') { UI.palette.q = val; UI.palette.i = 0; renderLayers(); }
+  save();
+});
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  const f = e.target;
+  if (f.dataset.form === 'auth') return submitAuth();
+  const m = f.m.value.trim(); if (!m) return;
+  f.m.value = '';
+  if (f.dataset.form === 'chat') say('free', m);
+  if (f.dataset.form === 'mem') addMemory(m);
+  if (f.dataset.form === 'obAdjust') S.live && UI.draft ? revisePlan(m) : toast('已收到。正式版会据此重新生成方案（演示未接入 AI）');
+});
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); UI.palette ? ACTIONS.palClose() : ACTIONS.palette(); return; }
+  if (UI.palette) {
+    const n = paletteItems().length;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); UI.palette.i = (Math.min(UI.palette.i, n - 1) + (e.key === 'ArrowDown' ? 1 : -1) + n) % Math.max(1, n); renderLayers();
+      document.querySelector('.pal-i.on')?.scrollIntoView({ block: 'nearest' });
+    }
+    if (e.key === 'Enter') { e.preventDefault(); ACTIONS.palRun(Math.min(UI.palette.i, n - 1)); }
+    if (e.key === 'Escape') ACTIONS.palClose();
+    return;
+  }
+  if (e.key === 'Escape' && UI.sheet) ACTIONS.close();
+  if (e.key === 'Enter' && !e.shiftKey && e.target.dataset?.in === 'wish' && !e.isComposing) { e.preventDefault(); ACTIONS.obNext(); }
+});
+
+/* 图表悬停：只更新十字线与提示，不重绘页面 */
+document.addEventListener('pointermove', e => {
+  const wrap = e.target.closest?.('[data-chart]');
+  const mag = e.target.closest?.('.magnet');
+  if (mag && e.pointerType === 'mouse' && !reduced()) {
+    const r = mag.getBoundingClientRect();
+    mag.style.transform = `translate(${(e.clientX - r.left - r.width / 2) * .18}px, ${(e.clientY - r.top - r.height / 2) * .3}px)`;
+  }
+  if (!wrap) return;
+  const pts = JSON.parse(wrap.dataset.pts), svg = wrap.querySelector('svg'), r = svg.getBoundingClientRect(), k = (+wrap.dataset.w) / r.width;
+  const x = (e.clientX - r.left) * k;
+  let best = 0; pts.forEach((p, i) => { if (Math.abs(p[0] - x) < Math.abs(pts[best][0] - x)) best = i; });
+  const p = pts[best];
+  const ln = svg.querySelector('.cx-line'), dot = svg.querySelector('.cx-dot'), tip = wrap.querySelector('.chart-tip');
+  ln.setAttribute('x1', p[0]); ln.setAttribute('x2', p[0]); dot.setAttribute('cx', p[0]); dot.setAttribute('cy', p[1]);
+  tip.innerHTML = `<small>${esc(p[2])}</small><b>${p[3]} ${esc(wrap.dataset.unit)}</b>`;
+  tip.style.left = `${p[0] / k}px`; tip.style.top = `${p[1] / k}px`;
+  wrap.classList.add('hover');
+}, { passive: true });
+document.addEventListener('pointerout', e => {
+  const wrap = e.target.closest?.('[data-chart]'); if (wrap && !wrap.contains(e.relatedTarget)) wrap.classList.remove('hover');
+  const mag = e.target.closest?.('.magnet'); if (mag && !mag.contains(e.relatedTarget)) mag.style.transform = '';
+});
+
+/* 落地页导航随滚动加底 */
+window.addEventListener('scroll', () => document.body.classList.toggle('scrolled', scrollY > 8), { passive: true });
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => render());
+
+initPointerFx();
+render();
+if (S.view === 'onboard' && S.ob.step === 3) ACTIONS.obGen();

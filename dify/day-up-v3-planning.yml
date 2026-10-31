@@ -1,0 +1,90 @@
+{
+  "kind": "app",
+  "version": "0.7.0",
+  "app": {
+    "name": "Day UP V3 · 规划、调整与回顾",
+    "description": "按后端在 context.instructions 中给出的要求，生成长期方案、一句话调整或周回顾，只输出 JSON。",
+    "mode": "workflow",
+    "icon": "sunrise",
+    "icon_type": "emoji",
+    "icon_background": "#FFE9DC",
+    "use_icon_as_answer_icon": false
+  },
+  "dependencies": [],
+  "workflow": {
+    "conversation_variables": [],
+    "environment_variables": [],
+    "rag_pipeline_variables": [],
+    "features": {
+      "file_upload": { "enabled": false },
+      "opening_statement": "",
+      "retriever_resource": { "enabled": false },
+      "sensitive_word_avoidance": { "enabled": false },
+      "speech_to_text": { "enabled": false },
+      "suggested_questions": [],
+      "suggested_questions_after_answer": { "enabled": false },
+      "text_to_speech": { "enabled": false }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "start",
+          "data": {
+            "type": "start",
+            "title": "用户输入",
+            "variables": [
+              { "variable": "kind", "label": "任务大类", "type": "select", "options": ["plan", "review"], "required": false, "max_length": 20, "default": "plan" },
+              { "variable": "context", "label": "任务、要求与事实（JSON）", "type": "paragraph", "required": true, "max_length": 32000, "default": "" }
+            ]
+          },
+          "position": { "x": 80, "y": 280 },
+          "type": "custom", "sourcePosition": "right", "targetPosition": "left", "width": 242, "height": 100
+        },
+        {
+          "id": "llm",
+          "data": {
+            "type": "llm",
+            "title": "按要求生成 JSON",
+            "model": {
+              "provider": "langgenius/aihubmix/aihubmix",
+              "name": "deepseek-v4.1-flash-1017",
+              "mode": "chat",
+              "completion_params": { "temperature": 0.3, "max_tokens": 4096, "thinking": false }
+            },
+            "prompt_template": [
+              {
+                "id": "v3-system",
+                "role": "system",
+                "text": "你是 Day UP 的目标规划助手。用户消息是一个 JSON（context）：\n- task：本次任务。plan＝生成长期方案；adjust＝按用户一句话给出最小计划调整；review＝写本周回顾。\n- instructions：本次任务的完整要求和输出结构，必须严格遵守，优先级高于你的习惯写法。\n- data：用户提供的信息和真实记录。若包含 validationFeedback，说明上一次输出哪里不合格，这次必须改正。\n\n规则：\n1. 只依据 data 中的事实；没有给出的数值和经历不编造，未知就用 null 或不写。\n2. 你只提出建议：不能修改记录、确认完成、发送提醒，也不承诺目标效果；不把打卡次数换算成目标达成率。\n3. 健康、运动、饮食类目标不诊断、不给统一配额，强度循序渐进。\n4. 只输出一个完整合法的 JSON 对象：字段名用 instructions 中的英文名，内容用简体中文；不要 Markdown、代码围栏、注释或任何额外文字。"
+              },
+              {
+                "id": "v3-user",
+                "role": "user",
+                "text": "{{#start.context#}}"
+              }
+            ],
+            "context": { "enabled": false, "variable_selector": [] },
+            "vision": { "enabled": false }
+          },
+          "position": { "x": 380, "y": 280 },
+          "type": "custom", "sourcePosition": "right", "targetPosition": "left", "width": 242, "height": 100
+        },
+        {
+          "id": "end",
+          "data": {
+            "type": "end",
+            "title": "返回 JSON",
+            "outputs": [ { "variable": "text", "value_selector": ["llm", "text"], "value_type": "string" } ]
+          },
+          "position": { "x": 680, "y": 280 },
+          "type": "custom", "sourcePosition": "right", "targetPosition": "left", "width": 242, "height": 100
+        }
+      ],
+      "edges": [
+        { "id": "start-llm", "source": "start", "target": "llm", "sourceHandle": "source", "targetHandle": "target", "type": "custom", "data": { "sourceType": "start", "targetType": "llm", "isInIteration": false, "isInLoop": false } },
+        { "id": "llm-end", "source": "llm", "target": "end", "sourceHandle": "source", "targetHandle": "target", "type": "custom", "data": { "sourceType": "llm", "targetType": "end", "isInIteration": false, "isInLoop": false } }
+      ],
+      "viewport": { "x": 0, "y": 0, "zoom": 0.8 }
+    }
+  }
+}

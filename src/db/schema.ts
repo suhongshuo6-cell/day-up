@@ -1,0 +1,207 @@
+/* Day UP V3 · 数据表。所有业务表都带 user_id，查询一律按账号隔离。日期统一用用户时区下的 YYYY-MM-DD。 */
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+
+export const users = sqliteTable("users", {
+  id: text("id").primaryKey(),
+  email: text("email").notNull(),
+  name: text("name").notNull(),
+  passHash: text("pass_hash").notNull(),
+  passSalt: text("pass_salt").notNull(),
+  tz: text("tz").notNull().default("Asia/Shanghai"),
+  companionId: text("companion_id").notNull().default("natsu"),
+  /** 相处方式：朋友 / 恋人 / 教练 */
+  rel: text("rel").notNull().default("朋友"),
+  /** 主动程度：安静 / 适度 / 活跃 */
+  remind: text("remind").notNull().default("适度"),
+  /** 性格底色（personalityOptions 的 id）；为空时用角色默认值 */
+  personality: text("personality"),
+  /** 是否允许伙伴使用“记得的事” */
+  memoryOn: integer("memory_on").notNull().default(1),
+  createdAt: text("created_at").notNull(),
+}, t => [uniqueIndex("users_email").on(t.email)]);
+
+export const sessions = sqliteTable("sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  userId: text("user_id").notNull(),
+  createdAt: text("created_at").notNull(),
+  expiresAt: text("expires_at").notNull(),
+}, t => [index("sessions_user").on(t.userId)]);
+
+/** 登录/注册尝试，用于限流（按邮箱与 IP）。 */
+export const authAttempts = sqliteTable("auth_attempts", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull(),
+  createdAt: text("created_at").notNull(),
+}, t => [index("auth_attempts_key").on(t.key, t.createdAt)]);
+
+export const goals = sqliteTable("goals", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  status: text("status").notNull().default("active"),
+  title: text("title").notNull(),
+  short: text("short").notNull(),
+  type: text("type").notNull(),
+  outcome: text("outcome").notNull(),
+  startText: text("start_text").notNull(),
+  budgetMinutes: integer("budget_minutes").notNull(),
+  weeks: integer("weeks").notNull(),
+  startDate: text("start_date").notNull(),
+  deadline: text("deadline").notNull(),
+  metricName: text("metric_name").notNull(),
+  metricUnit: text("metric_unit").notNull(),
+  metricTarget: real("metric_target").notNull(),
+  metricStart: real("metric_start"),
+  /** 为什么照这个方案坚持能达到结果（关键数字的推算） */
+  basis: text("basis").notNull().default(""),
+  /** 目标被调整或有风险时的说明 */
+  caution: text("caution").notNull().default(""),
+  source: text("source").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, t => [index("goals_user_status").on(t.userId, t.status)]);
+
+/** 阶段。tasks_json 是该阶段每天 3 或 5 件事的模板（标题、为什么、类型、目标量、轻量版、只在哪几天做及其余日子的替代）。expect 是阶段结束时结果指标的预计值。 */
+export const stages = sqliteTable("stages", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  goalId: text("goal_id").notNull(),
+  idx: integer("idx").notNull(),
+  title: text("title").notNull(),
+  criterion: text("criterion").notNull(),
+  plannedDays: integer("planned_days").notNull(),
+  status: text("status").notNull(),
+  startedOn: text("started_on"),
+  doneOn: text("done_on"),
+  evidence: text("evidence"),
+  feel: text("feel"),
+  expect: real("expect"),
+  tasksJson: text("tasks_json").notNull(),
+}, t => [index("stages_goal").on(t.goalId, t.idx)]);
+
+/** 已确认的计划调整：从某天起，某些星期几的第 slot 件事换成新内容。只影响未来，不改历史。 */
+export const adjustments = sqliteTable("adjustments", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  goalId: text("goal_id").notNull(),
+  effectiveFrom: text("effective_from").notNull(),
+  weekdaysJson: text("weekdays_json").notNull(),
+  slot: integer("slot").notNull(),
+  title: text("title").notNull(),
+  target: real("target").notNull(),
+  unit: text("unit").notNull(),
+  kind: text("kind").notNull(),
+  summary: text("summary").notNull(),
+  source: text("source").notNull(),
+  active: integer("active").notNull().default(1),
+  createdAt: text("created_at").notNull(),
+}, t => [index("adjustments_goal").on(t.goalId, t.effectiveFrom)]);
+
+/** 某天实际排出的每件事与记录。progress 是绝对值，重复提交不会重复累计。 */
+export const dailyTasks = sqliteTable("daily_tasks", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  goalId: text("goal_id").notNull(),
+  stageId: text("stage_id").notNull(),
+  date: text("date").notNull(),
+  slot: integer("slot").notNull(),
+  title: text("title").notNull(),
+  why: text("why").notNull(),
+  kind: text("kind").notNull(),
+  target: real("target").notNull(),
+  unit: text("unit").notNull(),
+  lightTitle: text("light_title"),
+  lightTarget: real("light_target"),
+  progress: real("progress").notNull().default(0),
+  useLight: integer("use_light").notNull().default(0),
+  skipped: integer("skipped").notNull().default(0),
+  note: text("note").notNull().default(""),
+  updatedAt: text("updated_at").notNull(),
+}, t => [uniqueIndex("daily_tasks_day_slot").on(t.userId, t.goalId, t.date, t.slot), index("daily_tasks_goal_date").on(t.goalId, t.date)]);
+
+/** 当天状态：normal / light / one / rest。 */
+export const days = sqliteTable("days", {
+  userId: text("user_id").notNull(),
+  goalId: text("goal_id").notNull(),
+  date: text("date").notNull(),
+  mode: text("mode").notNull(),
+}, t => [primaryKey({ columns: [t.userId, t.goalId, t.date] })]);
+
+export const metricRecords = sqliteTable("metric_records", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  goalId: text("goal_id").notNull(),
+  date: text("date").notNull(),
+  value: real("value").notNull(),
+  note: text("note").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+}, t => [index("metric_records_goal").on(t.goalId, t.date)]);
+
+export const messages = sqliteTable("messages", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  companionId: text("companion_id").notNull(),
+  role: text("role").notNull(),
+  text: text("text").notNull(),
+  source: text("source").notNull().default(""),
+  cardSlot: integer("card_slot"),
+  optsJson: text("opts_json"),
+  /** chat：对话；invite：伙伴主动发起；reaction：按记录回应 */
+  kind: text("kind").notNull().default("chat"),
+  createdAt: text("created_at").notNull(),
+}, t => [index("messages_user_created").on(t.userId, t.createdAt)]);
+
+/** 用户允许伙伴记住的事。属于用户本人，所有伙伴共用，可随时删除。 */
+export const memories = sqliteTable("memories", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  text: text("text").notNull(),
+  createdAt: text("created_at").notNull(),
+}, t => [index("memories_user").on(t.userId, t.createdAt)]);
+
+/** 羁绊：和某位伙伴一起经历的真实事件。同一件事只记一次（唯一索引），有 title 的会出现在“共同回忆”里。 */
+export const bondEvents = sqliteTable("bond_events", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  companionId: text("companion_id").notNull(),
+  kind: text("kind").notNull(),
+  ref: text("ref").notNull(),
+  xp: integer("xp").notNull().default(0),
+  title: text("title"),
+  date: text("date").notNull(),
+  createdAt: text("created_at").notNull(),
+}, t => [uniqueIndex("bond_events_once").on(t.userId, t.companionId, t.kind, t.ref)]);
+
+/** 每周回顾：AI 的一个发现、一个可确认的调整（edits_json）和伙伴周记。 */
+export const reviews = sqliteTable("reviews", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  goalId: text("goal_id").notNull(),
+  weekStart: text("week_start").notNull(),
+  finding: text("finding").notNull(),
+  changeText: text("change_text").notNull(),
+  editsJson: text("edits_json").notNull(),
+  letter: text("letter").notNull(),
+  status: text("status").notNull().default("pending"),
+  source: text("source").notNull(),
+  createdAt: text("created_at").notNull(),
+}, t => [uniqueIndex("reviews_goal_week").on(t.userId, t.goalId, t.weekStart)]);
+
+/** 建目标流程里生成、尚未确认的方案草稿。 */
+export const drafts = sqliteTable("drafts", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  inputJson: text("input_json").notNull(),
+  planJson: text("plan_json").notNull(),
+  source: text("source").notNull(),
+  createdAt: text("created_at").notNull(),
+  expiresAt: text("expires_at").notNull(),
+}, t => [index("drafts_user").on(t.userId, t.createdAt)]);
+
+/** AI 调用记录，用于按账号限流与排查。不保存模型原始输出。 */
+export const aiUsage = sqliteTable("ai_usage", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  kind: text("kind").notNull(),
+  ok: integer("ok").notNull(),
+  createdAt: text("created_at").notNull(),
+}, t => [index("ai_usage_user").on(t.userId, t.createdAt)]);

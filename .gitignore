@@ -1,0 +1,9 @@
+node_modules/
+.wrangler/
+.dev.vars
+!.dev.vars.example
+.DS_Store
+
+# 伙伴立绘的设计源文件与打包交付物（约 280MB），页面不引用
+public/assets/companions/_design/
+public/assets/companions/_deliverables/

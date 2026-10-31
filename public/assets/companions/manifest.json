@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "companions": {
+    "natsu": [
+      "full",
+      "avatar",
+      "expr-default",
+      "expr-happy",
+      "expr-concern",
+      "expr-shy"
+    ],
+    "rin": [
+      "full",
+      "avatar",
+      "expr-default",
+      "expr-happy",
+      "expr-concern",
+      "expr-shy"
+    ],
+    "hana": [
+      "full",
+      "avatar",
+      "expr-default",
+      "expr-happy",
+      "expr-concern",
+      "expr-shy"
+    ],
+    "yue": [
+      "full",
+      "avatar",
+      "expr-default",
+      "expr-happy",
+      "expr-concern",
+      "expr-shy"
+    ],
+    "shiori": [
+      "full",
+      "avatar",
+      "expr-default",
+      "expr-happy",
+      "expr-concern",
+      "expr-shy"
+    ],
+    "akari": [
+      "full",
+      "avatar",
+      "expr-default",
+      "expr-happy",
+      "expr-concern",
+      "expr-shy"
+    ],
+    "aoi": [
+      "full",
+      "avatar",
+      "expr-default",
+      "expr-happy",
+      "expr-concern",
+      "expr-shy"
+    ],
+    "haru": [
+      "full",
+      "avatar",
+      "expr-default",
+      "expr-happy",
+      "expr-concern",
+      "expr-shy"
+    ],
+    "ren": [
+      "full",
+      "avatar",
+      "expr-default",
+      "expr-happy",
+      "expr-concern",
+      "expr-shy"
+    ],
+    "mio": [
+      "full",
+      "avatar",
+      "expr-default",
+      "expr-happy",
+      "expr-concern",
+      "expr-shy"
+    ],
+    "sora": [
+      "full",
+      "avatar",
+      "expr-default",
+      "expr-happy",
+      "expr-concern",
+      "expr-shy"
+    ],
+    "ruri": [
+      "full",
+      "avatar",
+      "expr-default",
+      "expr-happy",
+      "expr-concern",
+      "expr-shy"
+    ]
+  }
+}

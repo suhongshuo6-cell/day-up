@@ -1,0 +1,25 @@
+{
+  "name": "day-up-v3",
+  "version": "1.0.0",
+  "description": "Day UP V3：长期目标 → 阶段 → 每天三件事，伙伴陪伴在旁",
+  "scripts": {
+    "dev": "wrangler dev --ip 127.0.0.1 --port 8787 --persist-to .wrangler/state",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local --persist-to .wrangler/state",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "check": "tsc --noEmit && for f in public/*.js; do node --check \"$f\" || exit 1; done",
+    "deploy": "wrangler deploy"
+  },
+  "type": "module",
+  "dependencies": {
+    "drizzle-orm": "^0.45.2",
+    "hono": "^4.13.14"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260515.1",
+    "drizzle-kit": "^0.31.10",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.92.0"
+  },
+  "private": true
+}
