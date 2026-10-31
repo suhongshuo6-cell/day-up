@@ -98,7 +98,7 @@ const island = (() => {
     if (!cur) return;
     cur = null; hovering = false; el.classList.remove('hold');
     paint();
-    setTimeout(next, queue.length && !reduced() ? 340 : 0);
+    setTimeout(next, queue.length && !reduced() ? 300 : 0);
   }
   function show(o) {
     const x = { id: ++seq, kind: 'info', ...o };
@@ -109,7 +109,7 @@ const island = (() => {
     // 排队最多 3 条：先丢掉不带撤销、也不是出错的那条
     if (queue.length > 3) { const i = queue.findIndex(q => !q.undo && q.kind !== 'err'); queue.splice(i >= 0 ? i : 0, 1); }
     if (!cur) next();
-    else if (!hovering && performance.now() - armedAt > 1400) arm(500);   // 新事件来了，当前这条已经看过一会儿就早点收起
+    else if (!hovering && !cur.undo && performance.now() - armedAt > 1200) arm(300);   // 新事件来了，当前这条已经看过一会儿就早点收起（带撤销的不催）
     return x.id;
   }
   function take(id) {
@@ -146,5 +146,8 @@ const island = (() => {
   el.addEventListener('pointerup', e => { if (y0 != null && y0 - e.clientY > 24 && cur) hide(); y0 = null; }, { passive: true });
   el.addEventListener('keydown', e => { if (e.key === 'Escape' && cur) { e.stopPropagation(); hide(); } });
 
-  return { show, sync: paint, take, hide, peek };
+  /** 收起某一类事件（例如进入全屏专注时，不再显示伙伴的主动消息） */
+  function drop(kind) { queue = queue.filter(q => q.kind !== kind); if (cur && cur.kind === kind) hide(); }
+
+  return { show, sync: paint, take, hide, peek, drop };
 })();

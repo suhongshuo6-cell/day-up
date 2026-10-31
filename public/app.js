@@ -97,7 +97,7 @@ function stageWin(hasNext) {
 }
 /** 伙伴主动找你：在晨光岛里出现头像和一句话，点一下进入对话。正在对话页时不打扰。 */
 function invite(text) {
-  if (S.view !== 'app' || S.tab === 'chat') return;
+  if (S.view !== 'app' || S.tab === 'chat' || (UI.focus && !UI.focus.min)) return;   // 专注计时全屏时不打扰
   const c = C();
   island.show({ kind: 'invite', companion: c, title: `${c.name} · 主动找你`, text: text.replace(/\n+/g, ' '), action: { label: '回复', run: () => go('chat') } });
 }
@@ -108,7 +108,7 @@ let tick = null;
 function startFocus(id, fromSel = `[data-key="task-${id}"]`) {
   const t = T(id);
   const open = () => {
-    UI.sheet = null;
+    UI.sheet = null; island.drop('invite');
     UI.focus = { id, el: (t.kind === 'duration' ? t.progress : 0) * 60, run: true, speed: 1, snap: snapshot(), vt: !!document.startViewTransition && !reduced() };
     clearInterval(tick);
     tick = setInterval(() => {

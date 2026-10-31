@@ -402,7 +402,7 @@ body.on-stage.scrolled .l-nav { background: rgba(8, 8, 12, .62); border-bottom-c
 
 /* ---------- 响应式 ---------- */
 @media (max-width: 1080px) {
-  .stage-hero { grid-template-columns: 1fr; gap: 56px; padding-top: 112px; min-height: 0; }
+  .stage-hero { grid-template-columns: minmax(0, 1fr); gap: 56px; padding-top: 112px; min-height: 0; }
   .sh-copy { text-align: center; display: flex; flex-direction: column; align-items: center; }
   .metal { margin: 0 auto; }
   .stage-hero .lead { margin-left: auto; margin-right: auto; }
@@ -438,7 +438,7 @@ body.on-stage.scrolled .l-nav { background: rgba(8, 8, 12, .62); border-bottom-c
   .float { display: none; }
   .phone { width: min(262px, 72vw); border-radius: 46px; padding: 9px; }
   .phone .ph-screen { border-radius: 38px; font-size: 12.8px; }
-  .pedestal { width: min(360px, 96vw); height: 96px; margin-top: -22px; }
+  .pedestal { width: min(360px, calc(100vw - 32px)); height: 96px; margin-top: -22px; }
   .pedestal .pd-top { height: 34px; } .pedestal .pd-front { top: 34px; }
   .sh-rise { bottom: 132px; width: 600px; margin-left: -300px; height: 520px; }
   .sh-sun { width: 460px; margin-left: -230px; }
