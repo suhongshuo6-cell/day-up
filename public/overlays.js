@@ -43,6 +43,11 @@ function sheetBody() {
       <div class="sh-foot"><button class="btn ghost" data-a="stuck">${I.chat}卡住了？问${c.name}</button><button class="btn primary" data-a="close">完成</button></div>
       <button class="link center" data-a="skipTask">${t.skip ? '恢复这件事' : '今天跳过这件（不记欠账）'}</button>`;
   }
+  if (sh.type === 'buddy') {
+    sh.label = '伙伴档案';
+    const b = S.bond || DEMO_BOND, mood = allDone() ? 'happy' : S.mode === 'rest' || S.mode === 'light' ? 'concern' : 'default';
+    return `${head('伙伴', `${esc(c.name)}的档案`)}<div class="buddy-sheet">${buddySide(c, b, mood)}</div>`;
+  }
   if (sh.type === 'state') {
     sh.label = '今天的状态';
     const opts = [

@@ -109,12 +109,12 @@ function chatMsgs(c) {
   return out.join('');
 }
 
-function bondCard(b) {
+function bondCard(b, i = 0) {
   const pct = b.next ? Math.min(100, ((b.xp - b.from) / (b.next - b.from)) * 100) : 100;
-  return `<article class="card cmp-bond" data-key="bond">
+  return `<article class="card cmp-bond" data-key="bond" style="--i:${i}">
     <div class="cb-h"><span class="cb-lv">Lv.${b.level}</span><b>${esc(b.name)}</b>${b.since ? `<small>${esc(b.since)} 相识</small>` : ''}</div>
     <div class="cb-bar"><i style="width:${pct.toFixed(1)}%"></i></div>
-    <p class="cb-next">${b.next ? `再 ${b.next - b.xp} 点到「${esc(b.nextName)}」` : '已经是知己了'}<span>${b.xp} 点</span></p>
+    <p class="cb-next">${b.next ? `再 ${b.next - b.xp} 点到「${esc(b.nextName)}」` : '已经是知己了'}<span><b class="num" data-count="${b.xp}" data-from0>${b.xp}</b> 点</span></p>
     <p class="cb-note">羁绊来自一起记录、聊天和复盘。没完成不会减少，也不会被拿来催你。</p>
   </article>`;
 }
@@ -122,45 +122,49 @@ function pageChat() {
   seedChat();
   const c = C(), list = tasks(), act = active(), dc = doneCount(), nt = nextTask(), b = S.bond || DEMO_BOND;
   const mood = allDone() ? 'happy' : S.mode === 'rest' || S.mode === 'light' ? 'concern' : 'default';
-  const unlocked = c.secrets.map((t, i) => b.level >= LOCKS[i]);
+  const speaking = UI.typing || UI.revealFrom != null || !!UI.known;
   return `<section class="page chat" data-key="p-chat">
     <div class="chat-layout">
       <div class="chat-main card" data-key="chat-main">
-        <header class="chat-head"><span class="av-wrap live">${av(c, 42)}</span>
+        <header class="chat-head"><span class="av-wrap live ${speaking ? 'speaking' : ''}">${av(c, 42)}</span>
           <div class="ch-b"><b>${esc(c.name)}</b><small><i class="online"></i>在 · ${esc(c.scene)} · ${esc(S.rel)}</small></div>
+          <button class="btn xs ghost only-narrow" data-a="sheet" data-v="buddy">${I.heart}档案</button>
           <button class="btn xs ghost" data-a="castOpen">${I.swap}换伙伴</button>
           <button class="icon-btn" data-a="castOpen" aria-label="伙伴设置">${I.gear}</button></header>
         <button class="chat-ctx" data-a="tab" data-v="today"><span class="mini-ring">${ring(list, { size: 26, stroke: 14, gap: 22 })}</span>
           <span>今天 <b>${dc}/${act.length}</b>${nt ? ` · 下一件：${esc(nt.title)}` : S.mode === 'rest' ? ' · 休息日' : ' · 都完成了'}</span>${I.chev}</button>
         <div class="msgs" id="msgs">${chatMsgs(c)}${UI.typing ? `<div class="msg c typing tail" data-key="typing" aria-label="${esc(c.name)}正在输入"><span class="msg-av">${av(c, 30)}</span><div class="bub wave" aria-hidden="true">${'<i></i>'.repeat(16)}</div></div>` : ''}</div>
         <footer class="chat-foot">
-          <div class="qr">${nt ? '<button class="pill-btn" data-a="say" data-v="start">陪我开始下一件</button>' : ''}
-            <button class="pill-btn" data-a="say" data-v="tired">今天有点累</button><button class="pill-btn" data-a="say" data-v="stuck">我卡住了</button><button class="pill-btn" data-a="say" data-v="chat">只想聊聊</button></div>
+          <div class="qr">${[...(nt ? [['start', '陪我开始下一件']] : []), ['tired', '今天有点累'], ['stuck', '我卡住了'], ['chat', '只想聊聊']].map((q, i) => `<button class="pill-btn" style="--d:${i}" data-a="say" data-v="${q[0]}">${q[1]}</button>`).join('')}</div>
           <form class="composer" data-form="chat"><input name="m" data-in="cdraft" value="${esc(UI.cdraft || '')}" placeholder="${Voice.active() === 'cdraft' ? '在听，说吧…' : `和${esc(c.name)}说点什么…`}" autocomplete="off" aria-label="消息" ${UI.typing ? 'disabled' : ''}>${Voice.button('cdraft')}<button type="submit" class="send" aria-label="发送">${I.send}</button></form>
         </footer>
       </div>
-      <aside class="chat-side">
-        <article class="card cmp-hero" data-key="hero-${c.id}" style="--acc:${c.accent};--tint:${c.tint}">
-          <div class="ch-art"><div class="cs-sky" aria-hidden="true"><i></i><i></i></div>${AV.portrait(c, { mood, cls: 'bust' })}</div>
-          <div class="ch-id"><h3>${esc(c.name)}<small>${c.gender} · ${c.age} · ${esc(c.job)}</small></h3>
-            <div class="ch-chips"><span>${esc(persLabel(S.personality || c.personality))}</span><span>${esc(S.rel)}</span><span>主动 · ${esc(S.remind)}</span></div></div>
-        </article>
-        ${bondCard(b)}
-        <article class="card cmp-sec" data-key="moments"><div class="cmp-h"><b>共同回忆</b><small>都是真实发生过的事</small></div>
-          ${b.moments.length ? `<ol class="moments">${b.moments.map(m => `<li><i></i><span>${esc(m.title)}</span><small>${esc(m.date)}</small></li>`).join('')}</ol>` : '<p class="cmp-empty">一起记录第一件事，就会有第一段回忆。</p>'}</article>
-        <article class="card cmp-sec" data-key="secrets"><div class="cmp-h"><b>了解${c.gender === '他' ? '他' : '她'}</b><small>羁绊越深，知道得越多</small></div>
-          <ul class="secrets">${c.secrets.map((t, i) => unlocked[i] ? `<li class="open">${esc(t)}</li>` : `<li class="lock">${I.lock || ''}<span>羁绊到「${['', '', '熟悉', '默契', '信赖'][LOCKS[i]]}」解锁</span></li>`).join('')}</ul></article>
-        <article class="card cmp-sec" data-key="mem"><div class="cmp-h"><b>${esc(c.name)}记得的事</b>
-          <label class="sw"><input type="checkbox" data-a="memToggle" ${S.memoryOn ? 'checked' : ''}><i></i><span>${S.memoryOn ? '已允许' : '已关闭'}</span></label></div>
-          ${safeBadge()}
-          <p class="cmp-sub">只有你写下的事，伙伴才会记住。所有伙伴共用，随时可以删。</p>
-          ${(S.memories || []).length ? `<ul class="mems">${S.memories.map(m => `<li data-key="mem-${m.id}"><span>${esc(m.text)}</span><button class="icon-btn xs" data-a="memDel" data-v="${m.id}" aria-label="删除这条">${I.x}</button></li>`).join('')}</ul>` : '<p class="cmp-empty">还没有。比如：“周三周五常加班”“不喜欢早起”。</p>'}
-          <form class="mem-add" data-form="mem"><input name="m" maxlength="80" placeholder="让${esc(c.name)}记住一件事…" autocomplete="off" aria-label="要记住的事"><button type="submit" class="btn xs soft">记住</button></form>
-        </article>
-        <div class="side-note">${safeBadge('只发今天的计划和对话 · 不发邮箱与账号')}<p>伙伴只读取你的目标、记录和你允许记住的事。没完成不会被冷落，也不会用关系催你。</p></div>
-      </aside>
+      <aside class="chat-side">${buddySide(c, b, mood)}</aside>
     </div>
   </section>`;
+}
+
+/** 伙伴档案：立绘、羁绊、共同回忆、了解 TA、记得的事。卡片依次进场，共同回忆是一条依次点亮的光束时间线。 */
+function buddySide(c, b, mood) {
+  const unlocked = c.secrets.map((t, i) => b.level >= LOCKS[i]);
+  return `<article class="card cmp-hero" data-key="hero-${c.id}" style="--acc:${c.accent};--tint:${c.tint};--i:0">
+      <div class="ch-art"><div class="cs-sky" aria-hidden="true"><i></i><i></i></div><i class="ch-glow" aria-hidden="true"></i>${AV.portrait(c, { mood, cls: 'bust' })}</div>
+      <div class="ch-id"><h3>${esc(c.name)}<small>${c.gender} · ${c.age} · ${esc(c.job)}</small></h3>
+        <div class="ch-chips"><span>${esc(persLabel(S.personality || c.personality))}</span><span>${esc(S.rel)}</span><span>主动 · ${esc(S.remind)}</span></div></div>
+    </article>
+    ${bondCard(b, 1)}
+    <article class="card cmp-sec" data-key="moments" style="--i:2"><div class="cmp-h"><b>共同回忆</b><small>都是真实发生过的事</small></div>
+      ${b.moments.length ? `<ol class="moments" style="--n:${b.moments.length}">${b.moments.map((m, k) => `<li style="--k:${k}"><i></i><span>${esc(m.title)}</span><small>${esc(m.date)}</small></li>`).join('')}</ol>` : '<p class="cmp-empty">一起记录第一件事，就会有第一段回忆。</p>'}</article>
+    <article class="card cmp-sec" data-key="secrets" style="--i:3"><div class="cmp-h"><b>了解${c.gender === '他' ? '他' : '她'}</b><small>羁绊越深，知道得越多</small></div>
+      <ul class="secrets">${c.secrets.map((t, i) => unlocked[i] ? `<li class="open">${esc(t)}</li>` : `<li class="lock">${I.lock || ''}<span>羁绊到「${['', '', '熟悉', '默契', '信赖'][LOCKS[i]]}」解锁</span></li>`).join('')}</ul></article>
+    <article class="card cmp-sec" data-key="mem" style="--i:4"><div class="cmp-h"><b>${esc(c.name)}记得的事</b>
+      <label class="sw"><input type="checkbox" data-a="memToggle" ${S.memoryOn ? 'checked' : ''}><i></i><span>${S.memoryOn ? '已允许' : '已关闭'}</span></label></div>
+      ${safeBadge()}
+      <p class="cmp-sub">只有你写下的事，伙伴才会记住。所有伙伴共用，随时可以删。</p>
+      ${(S.memories || []).length ? `<ul class="mems">${S.memories.map(m => `<li data-key="mem-${m.id}"><span>${esc(m.text)}</span><button class="icon-btn xs" data-a="memDel" data-v="${m.id}" aria-label="删除这条">${I.x}</button></li>`).join('')}</ul>` : '<p class="cmp-empty">还没有。比如：“周三周五常加班”“不喜欢早起”。</p>'}
+      <form class="mem-add" data-form="mem"><input name="m" maxlength="80" placeholder="让${esc(c.name)}记住一件事…" autocomplete="off" aria-label="要记住的事"><button type="submit" class="btn xs soft">记住</button></form>
+    </article>
+    <div class="side-note" style="--i:5">${safeBadge('只发今天的计划和对话 · 不发邮箱与账号')}<p>伙伴只读取你的目标、记录和你允许记住的事。没完成不会被冷落，也不会用关系催你。</p></div>`;
 }
 
 /* ---------- 安心徽标：隐私被看见 ---------- */

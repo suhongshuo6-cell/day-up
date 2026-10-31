@@ -7,3 +7,6 @@ node_modules/
 # 伙伴立绘的设计源文件与打包交付物（约 280MB），页面不引用
 public/assets/companions/_design/
 public/assets/companions/_deliverables/
+
+# 本地验收截图用的临时框架页
+public/_qa.html

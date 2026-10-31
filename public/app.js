@@ -238,7 +238,7 @@ const ACTIONS = {
     const r = b.getBoundingClientRect();
     S.adopted = v === '1'; S.adjusted = S.adopted; render();
     if (S.live) push('POST', '/api/review/adopt', { adopt: S.adopted });
-    if (S.adopted) { burst(r.left + r.width / 2, r.top + 4, 16, 1, true); island.show({ kind: 'ok', icon: I.check, text: '已加入下周计划', sub: '目标页「本周」可以预览新安排', progress: true }); }
+    if (S.adopted) { morphFrom(document.querySelector('.insight .applied'), r); burst(r.left + r.width / 2, r.top + 4, 16, 1, true); island.show({ kind: 'ok', icon: I.check, text: '已加入下周计划', sub: '目标页「本周」可以预览新安排', progress: true }); }
   },
   saveResult: () => {
     const v = +UI.sheet.val, note = UI.sheet.note || '';
