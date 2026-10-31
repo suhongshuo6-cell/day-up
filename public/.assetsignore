@@ -1,0 +1,4 @@
+# 伙伴立绘的设计源文件与打包交付物：页面不引用，也不随网站发布（Workers 单个静态文件上限 25MB）
+assets/companions/_design
+assets/companions/_deliverables
+_qa.html
