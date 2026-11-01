@@ -8,7 +8,10 @@
     "db:migrate:local": "wrangler d1 migrations apply DB --local --persist-to .wrangler/state",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
     "check": "tsc --noEmit && for f in public/*.js; do node --check \"$f\" || exit 1; done",
-    "smoke": "node scripts/smoke.mjs",
+    "smoke": "node scripts/smoke.mjs && node scripts/smoke-story.mjs",
+    "vapid": "node scripts/gen-vapid.mjs",
+    "soul": "node scripts/gen-soul.mjs",
+    "eval:companion": "node scripts/companion-eval.mjs",
     "deploy": "wrangler deploy"
   },
   "type": "module",

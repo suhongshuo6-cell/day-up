@@ -46,7 +46,7 @@ function shell() {
       <div class="side-fill"></div>
       <button class="side-buddy" data-a="tab" data-v="chat">
         <span class="av-wrap live">${av(c, 34)}</span>
-        <span class="sb-b"><b>${c.name}</b><small>${esc(c.tag)} · ${esc(S.rel)}</small></span>
+        <span class="sb-b"><b>${c.name}</b><small>${esc(LIFE(c).doing)} · ${esc(LIFE(c).mood)}</small></span>
         <span class="sb-dot" aria-hidden="true"></span>
       </button>
       <div class="side-foot">${S.live ? `<button data-a="logout">${I.back}退出登录</button>` : `<button data-a="reset">${I.reset}重置演示</button>`}<button data-a="landing">介绍页</button></div>
@@ -57,6 +57,7 @@ function shell() {
         <div class="top-act">
           ${S.live ? `<span class="chip me" title="${esc(ME ? ME.email : '')}">${esc(USER)}${AI_SRC === 'mock' ? ' · AI 演示模式' : ''}</span>` : `<button class="chip demo top-demo" data-a="auth" aria-label="当前是示例数据，点按登录">示例数据<i aria-hidden="true"></i><b>登录</b></button>`}
           <button class="search-btn" data-a="palette" aria-label="搜索或执行命令">${I.search}<span>搜索或执行…</span><kbd>⌘K</kbd></button>
+          ${S.live ? `<button class="icon-btn" data-a="sheet" data-v="notify" aria-label="通知设置">${I.bell}</button>` : ''}
           <button class="icon-btn" data-a="theme" aria-label="切换深浅色">${isDark() ? I.sun : I.moon}</button>
         </div>
       </header>
@@ -87,8 +88,9 @@ function pageToday() {
     <button class="btn xs ghost" data-a="mode" data-v="normal">${S.mode === 'rest' ? '撤销' : '恢复原计划'}</button></div>`;
 
   const nt = nextTask();
-  const lastC = S.live ? (S.chat || []).filter(m => m.f === 'c' && m.t).pop() : null;
-  const line = S.lastLine || (lastC ? lastC.t.split(/\n+/)[0] : ad ? c.lines.allDone : rest ? c.lines.rest : greetLine(c));
+  const lastC = S.live ? (S.chat || []).filter(m => m.f === 'c' && m.t).pop() : null, life = LIFE(c);
+  // 优先今天真说过的话；没有就是 TA 今天自己的事，不再是一句和你的进度有关的通用台词
+  const line = S.lastLine || (lastC && lastC.at && dayName(lastC.at) === '今天' ? lastC.t.split(/\n+/)[0] : ad ? c.lines.allDone : rest ? c.lines.rest : life.note);
   const stPct = stg.day / stg.days, R = 30, CR = 2 * Math.PI * R;
   const n = list.length;
 
@@ -129,6 +131,7 @@ function pageToday() {
 
       <div class="b-head" data-key="b-head" style="--i:2">
         ${rhythmCard()}
+        ${pushCard()}
         <div class="sec-h">
           <div><h2>今天的${NZ(n)}件事</h2><p>每一件都服务于「${esc(stg.title)}」</p></div>
           <button class="btn sm ghost" data-a="sheet" data-v="state">${I.sliders}调整今天</button>
@@ -139,10 +142,9 @@ function pageToday() {
 
       <article class="card buddy-card b-buddy" data-key="buddy" style="--i:${3 + n}">
         <div class="bc-h"><span class="av-wrap live">${av(c, 40)}</span>
-          <div class="bc-n"><b>${c.name}${unread() ? '<span class="chip new">主动找你</span>' : ''}</b><small>${esc(c.tag)}</small></div>
+          <div class="bc-n"><b>${c.name}${unread() ? '<span class="chip new">主动找你</span>' : ''}</b><small>${esc(life.doing)} · ${esc(life.mood)}</small></div>
           <button class="icon-btn sm" data-a="zoomBuddy" aria-label="和${esc(c.name)}聊两句">${I.chat}</button></div>
         <p class="bc-line" data-key="ln-${hashStr(line)}">${speakHTML(line, { delay: 250, total: 1400 })}</p>
-        <span class="bc-src">${unread() ? '刚刚主动找你' : lastC ? '最近的一条消息' : '按你今天的记录回应'}</span>
         <div class="bc-act">
           ${nt ? `<button class="btn sm primary" data-a="startTask" data-v="${nt.id}">${I.play}<span>开始「${esc(nt.title)}」</span></button>` : `<button class="btn sm ghost" data-a="zoomBuddy">${I.chat}聊两句</button>`}
         </div>

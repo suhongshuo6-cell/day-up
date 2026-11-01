@@ -29,6 +29,27 @@
       "when": 1793466314841,
       "tag": "0003_mature_korvac",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1793526996172,
+      "tag": "0004_glossy_madame_masque",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1793537649987,
+      "tag": "0005_low_giant_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1793539753899,
+      "tag": "0006_adorable_radioactive_man",
+      "breakpoints": true
     }
   ]
 }

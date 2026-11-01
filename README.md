@@ -49,7 +49,11 @@ npm run dev                # http://127.0.0.1:8787
   - 撤销会把今天恢复到操作前的快照。
 - **结果和行动分开**：长期结果只来自“记录结果”，完成几件事不会被换算成结果。
 - **一句话调整、周回顾**：AI 只给出建议，从下周一起才生效，并且需要你确认。采纳后可以撤销。周回顾至少要有一天完整的记录才能生成。
-- **伙伴**：
+- **伙伴**（设计依据见 [docs/companion-v3.2.md](docs/companion-v3.2.md)）：
+  - 18 位角色各有自己的脾气和日子（`src/data/soul.json`）。每天在做一件自己的事，有心情，周一三五日推进一段一周的小事。这段小事每周为当前伙伴新生成一次（本周第一次打开时在后台生成，失败就用手写内容，见 `src/lib/story.ts`）。情绪只属于 TA 自己的事，用户没做事时不失望、不冷落。
+  - 回复每轮抽形状（多数只回一条），句尾不写句号；发现拿没做的事压人、骂人、把用户的难受说轻，就重写一次。用户不好受时，“放开”档不生效。
+  - 连发的消息合并后再回；只回“嗯”时有时已读不回，不调用模型。可以拍一拍。
+  - 说到“明天面试”这类安排，到日子伙伴问一句，只问一次，可删除；关闭“记得的事”时不记。像长期事实的话会问要不要记住，用户点了才入库。连续 3 次主动消息没回，至少隔两天再开口。
   - 对话按伙伴分开保存。
   - 发给 AI 的上下文只有今天的目标、阶段、三件事和最近 12 条对话。
   - 给 Dify 的用户标识是哈希后的值，不是账号 ID 或邮箱。
@@ -89,6 +93,7 @@ npm run dev                # http://127.0.0.1:8787
 | `PUT /api/today/checkin` · `POST /api/today/wrapup` · `POST /api/back` | 早安签到（或跳过）· 晚间收尾 · 断档回归的选择 |
 | `POST /api/chat` · `POST /api/messages` · `PUT /api/companion` | 伙伴对话 · 记录后的伙伴回应 · 换伙伴和相处方式（选恋人或反差浪漫时需带 `confirmAdult`） |
 | `POST /api/companion/checkin` | 伙伴主动开口（打开页面时由前端调用，服务端决定这次说不说） |
+| `POST /api/companion/poke` · `DELETE /api/threads/:id` | 拍一拍（不调用模型，每天最多 20 次）· 删除惦记的事 |
 | `POST /api/feedback` | 对伙伴消息“不喜欢”或举报 |
 | `GET /api/reviews` | 往期周回顾：每周完成情况、当时的发现和周记 |
 | `POST /api/events` | 前端埋点（未登录也可以，只收白名单事件） |
@@ -142,6 +147,7 @@ npm run deploy
 
 ```bash
 npm run check   # TypeScript 类型检查 + 前端脚本语法检查
+npm run eval:companion -- --base http://127.0.0.1:8789 --ids natsu,qiaoan --out /tmp/eval.json   # 伙伴对话评测：用固定的话问真实接口，统计并打印回复。会注册测试账号，请指向单独的数据目录
 npm run smoke   # 起一个独立的本地服务（单独的数据目录、AI 演示模式），把注册、建目标、签到、收尾、断档回归、危机信号、反馈隔离、成年确认、往期走一遍
 ```
 
@@ -155,14 +161,15 @@ npm run smoke   # 起一个独立的本地服务（单独的数据目录、AI �
 | `src/lib/ai.ts` · `mock.ts` · `companions.ts` | Dify 调用与输出校验、演示模板、伙伴设定 |
 | `src/lib/auth.ts` · `http.ts` · `time.ts` | 账号与会话、通用校验、按用户时区处理日期 |
 | `src/lib/rhythm.ts` · `safety.ts` · `events.ts` | 每天的节律与断档回归、危机信号与长聊提醒、埋点 |
+| `src/data/soul.json` · `src/lib/persona.ts` · `public/persona.js` | 伙伴的脾气和日子（改完跑 `npm run soul` 生成 `public/soul.js`）、今日状态、每轮说话要求与回复后处理、气泡节奏 |
 | `public/rhythm.js` · `rhythm.css` | 节律卡、安全提示样式、消息反馈、往期回顾 |
-| `scripts/smoke.mjs` | 接口冒烟测试 |
+| `scripts/smoke.mjs` · `scripts/smoke-story.mjs` · `scripts/companion-eval.mjs` | 接口冒烟测试 · “这周的事”冒烟测试（接假的 Dify）· 伙伴对话和小事评测 |
 | `src/db/schema.ts` · `drizzle/` | 表结构与迁移 |
 
 ## 还没做
 
 - 邮箱验证、找回密码、注销账号和导出数据
-- 系统推送提醒（“主动程度”只在打开 Day UP 时生效）
+- 推送的邮件兜底、连续不点开时自动降频（PRD F1 的后半部分）。推送本身已做，配置见 [docs/push-setup.md](docs/push-setup.md)
 - 危机信号目前只用关键词和规则，还没有接模型分类；举报目前只入库，还没有处理后台
 - 埋点只入库，还没有看漏斗的报表
 - 自动化测试：目前是一份接口冒烟脚本（`npm run smoke`），加上浏览器里的人工走查

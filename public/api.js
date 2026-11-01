@@ -25,13 +25,15 @@ function applyServer(d, { enter = false } = {}) {
   if (!S.live) { const keepView = S.view, keepTab = S.tab; S = fresh('run10k', keepView); S.tab = keepTab; }
   S.live = true; S.adult = !!d.user.adult;
   const cp = d.companion;
-  S.companionId = cp.id; S.rel = cp.rel; S.remind = cp.remind; S.memoryOn = cp.memoryOn; S.bond = cp.bond; S.memories = cp.memories;
+  S.companionId = cp.id; S.rel = cp.rel; S.remind = cp.remind; S.memoryOn = cp.memoryOn; S.bond = cp.bond; S.memories = cp.memories; S.spice = cp.spice; S.push = d.push; S.life = cp.today; S.threads = cp.threads || []; watchStory(cp);
   S.personality = cp.personality === C(cp.id).personality ? null : cp.personality;
   if (S.bond.since) S.bond.since = S.bond.since.replace(/^\d{4}-(\d{2})-(\d{2})$/, (_, m, d) => `${+m} 月 ${+d} 日`);
   S.bond.moments = S.bond.moments.map(x => ({ ...x, date: x.date.replace(/^\d{4}-(\d{2})-(\d{2})$/, (_, m, d) => `${+m}/${+d}`) }));
   if (d.goal) {
     D.goals.live = d.goal; S.goalId = 'live';
     S.tasks = d.taskState; S.mode = d.mode; S.chat = d.chat.length ? d.chat : null;
+    // 还没发出去的连发消息留在屏幕上
+    if (OUT.list.length) S.chat = (S.chat || []).concat(OUT.list.map(x => ({ f: 'u', t: x.text })));
     S.adopted = d.adopted; S.adjusted = d.adjusted; S.stageDone = false; S.extra = {}; S.rhythm = d.rhythm || null;
     if (S.selDay > 6) S.selDay = TODAY;
     if (enter) S.view = 'app';
@@ -39,6 +41,21 @@ function applyServer(d, { enter = false } = {}) {
     delete D.goals.live; S.goalId = 'run10k';
     if (enter || S.view === 'app') { S.view = 'onboard'; if (S.ob.step > 2) S.ob = freshOb(); }
   }
+}
+
+/* 这周的小事正在后台生成：过一会儿再取一次，只换 TA 的日子，不动其他状态。最多等三轮。 */
+let storyTimer = null, storyTries = 0;
+function watchStory(cp) {
+  if (!cp.storyPending || storyTimer || storyTries >= 3) return;
+  storyTimer = setTimeout(async () => {
+    storyTimer = null; storyTries++;
+    let d = null; try { d = await API.req('GET', '/api/state'); } catch (e) { return; }
+    if (!d.user || !S.live || d.companion.id !== S.companionId) return;
+    const changed = !S.life || S.life.arc.title !== d.companion.today.arc.title;
+    S.life = d.companion.today;
+    if (changed) render();
+    watchStory(d.companion);
+  }, 8000);
 }
 
 /* 写入按顺序排队：后一个请求一定在前一个完成后才发出，只用最后一个返回的视图刷新，避免旧结果覆盖新操作。 */
@@ -103,6 +120,7 @@ Object.assign(ACTIONS, {
   auth: () => { UI.auth = { mode: 'login' }; UI.sheet = null; S.view = 'auth'; render(); },
   authMode: v => { UI.auth.mode = v; UI.auth.err = ''; render(); },
   logout: async () => {
+    await pushDetach();
     try { await API.req('POST', '/api/auth/logout', {}); } catch (e) { /* 本地也清掉 */ }
     ME = null; delete D.goals.live; S = fresh(); UI.sheet = null; render(); toast('已退出登录');
   },
@@ -121,13 +139,19 @@ Object.assign(ACTIONS, {
 
 /* 启动：已登录就载入账号数据；后端不可用时（例如直接打开静态文件）保持本机演示。 */
 (async () => {
+  // 从通知点开：直达对应的页面，地址栏不留参数（刷新时不会再跳一次）
+  const q = new URLSearchParams(location.search), open = q.get('open'), from = q.get('from'), why = q.get('r') || '';
+  if (open) history.replaceState(null, '', location.pathname);
   try {
     const d = await API.req('GET', '/api/state');
     AI_SRC = d.aiSource || 'mock';
-    if (d.user) applyServer(d, { enter: S.view === 'boot' || S.view === 'app' });
+    const direct = !!d.user && !!d.goal && ['today', 'chat', 'goal', 'review'].includes(open);
+    if (d.user) applyServer(d, { enter: direct || S.view === 'boot' || S.view === 'app' });
     else if (S.live || S.view === 'boot') { S = fresh(); }
+    if (direct) { S.tab = open; if (open === 'chat') S.seenAt = Date.now(); if (from === 'push') track('push_open', { reason: why }); }
     track('app_open', { live: !!d.user });
     render();
+    pushInit();
     if (d.user && d.goal) setTimeout(checkin, 2500);
   } catch (e) { if (S.live || S.view === 'boot') { S = fresh(); render(); } }
 })();

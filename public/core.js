@@ -56,6 +56,7 @@ const I = {
   quote: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 18c-1-1.2-1.5-2.6-1.5-4.2C3.5 9.6 6 6.6 9.8 5.5l.7 1.4C8 8 6.9 9.6 6.7 11.6c.5-.2 1-.3 1.5-.3 1.8 0 3.1 1.3 3.1 3.2S9.9 18 8 18H5zm9.5 0c-1-1.2-1.5-2.6-1.5-4.2 0-4.2 2.5-7.2 6.3-8.3l.7 1.4c-2.5 1.1-3.6 2.7-3.8 4.7.5-.2 1-.3 1.5-.3 1.8 0 3.1 1.3 3.1 3.2S19.4 18 17.5 18h-3z"/></svg>',
   lock: svgI('<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
   mic: svgI('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'),
+  bell: svgI('<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 21a2.2 2.2 0 0 0 4 0"/>'),
   shrink: svgI('<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>'),
 };
 let _lid = 0;

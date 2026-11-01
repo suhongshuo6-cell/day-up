@@ -1,6 +1,7 @@
 /* AI：Dify 调用、输出校验与本地演示（mock）。模型输出一律先校验结构再使用；不合格就报错，不硬塞进数据库。 */
 import { ApiError, type AppUser, type Env, nowIso, uid } from "./http";
 import { character, companionContext, mockLines, personalityOf } from "./companions";
+import { crossesLine, directive, humanize, isHeavy, mockReply, PERIOD_OK, soulOf, type Arc, type DayState } from "./persona";
 import { mockPlan } from "./mock";
 import { brief, type Brief } from "./playbooks";
 
@@ -89,6 +90,39 @@ function fit(ch: ChangeT, count: number): ChangeT {
 export function validateReview(v: any): ReviewT {
   return { finding: s(v?.finding, 140, "回顾发现"), change: validateChange(v?.change), letter: s(v?.letter, 200, "伙伴周记") };
 }
+const STORY_MOODS = ["走神", "烦", "紧张", "得意", "开心", "累", "平静", "无聊", "不服", "困"];
+/** 这段小事只写角色自己：不能对着用户说话，也不能碰打卡、任务这类词（ask 是用户问 TA 的话，可以有“你”） */
+const TOUCHES_TASK = /打卡|任务|目标|进度|三件事|今天的事|完成率|自律|坚持/;
+const pairs = (t: string) => { const c = t.replace(/[\s，。！？、…~,.!?]/g, ""), g = new Set<string>(); for (let i = 0; i < c.length - 1; i++) g.add(c.slice(i, i + 2)); return g; };
+const sameTitle = (a: string, b: string) => { const A = pairs(a), B = pairs(b); let k = 0; for (const x of A) if (B.has(x)) k++; return a === b || k / Math.max(1, A.size + B.size - k) > .5; };
+/** 问题写进 message，重写时模型能看到。这里不合格的内容，重写后仍不合格就整段不用。 */
+export function validateStory(v: any, id: string, avoid: string[] = []): Arc {
+  const wrong = (why: string): never => { throw new ApiError(502, "AI_OUTPUT_INVALID", why); };
+  const field = (x: unknown, min: number, max: number, what: string) => {
+    const t = typeof x === "string" ? x.trim().replace(/——/g, " ") : "";
+    if (t.length < min || t.length > max) wrong(`${what}要 ${min} 到 ${max} 个字，现在是「${t}」。`);
+    return t;
+  };
+  const title = field(v?.title, 4, 16, "title");
+  const dup = avoid.find(a => sameTitle(a, title));
+  if (dup) wrong(`title「${title}」和之前的「${dup}」太像，要换一件事。`);
+  if (!Array.isArray(v?.beats) || v.beats.length !== 4) wrong("beats 必须恰好 4 拍。");
+  const beats = v.beats.map((b: any, i: number) => {
+    const at = `第 ${i + 1} 拍的`;
+    const doing = field(b?.doing, 2, 8, `${at} doing`), ask = field(b?.ask, 2, 8, `${at} ask`);
+    let note = field(b?.note, 6, 24, `${at} note`);
+    if (!PERIOD_OK.has(id)) note = note.replace(/。+$/, "");
+    if (!STORY_MOODS.includes(b?.mood)) wrong(`${at} mood 只能从 ${STORY_MOODS.join("、")} 里选。`);
+    if (/[你您]/.test(doing + note)) wrong(`${at} doing 和 note 只写自己，不要出现“你”：「${note}」。`);
+    if (TOUCHES_TASK.test(doing + note + ask)) wrong(`${at}内容不要提打卡、任务、目标、进度这类事。`);
+    if (/我/.test(ask)) wrong(`${at} ask 是对方问 TA 的短句，不要写“我”：「${ask}」。`);
+    if (crossesLine(note)) wrong(`${at} note 带了施压或骂人的话。`);
+    return [doing, b.mood, note, ask];
+  });
+  if (TOUCHES_TASK.test(title) || /[你您]/.test(title)) wrong("title 只写 TA 自己的事。");
+  if (new Set(beats.map((b: string[]) => b[0])).size < 4 || new Set(beats.map((b: string[]) => b[2])).size < 4) wrong("4 拍的 doing 和 note 不能重复，事情要往前走。");
+  return { title, beats };
+}
 function cleanAnswer(v: unknown) {
   if (typeof v !== "string") bad("回复");
   // 对话气泡按纯文本显示，去掉 Markdown 的加粗、行内代码和标题符号
@@ -126,6 +160,18 @@ const PLAN_RULES = (count: number) => `
 10. 不编造用户没给的数值（未知起点 metric.start 用 null）；健康类目标提示有基础疾病或特殊情况先咨询医生，不承诺效果。`;
 
 const INSTRUCTIONS = {
+  story: () => `你在替一个虚构的陪伴角色写 TA 这一周自己身上发生的一件小事。这是角色设定，不是用户的记录：“不编造”只针对用户的数据，而这里没有任何用户数据，角色的经历由你来写。data.persona 是这个人，data.weekOf 是这周周一的日期。只输出一个 JSON，每拍的四个键都要写全：{"title":"…","beats":[{"doing":"…","mood":"…","note":"…","ask":"…"},…共 4 个]}。
+要求：
+1. 四拍依次是周一、周三、周五、周日，同一件事要真的往前走：起头、变化、卡住或转折，最后一拍是一个没想到的小结果，让人觉得“原来是这样”。不要写成对着一件东西反复调整，也不要用“先这样”“还行”收尾。
+2. data.angle 不为 null 时从这个方向起头。事情里要有别的人或意外，TA 的脾气决定 TA 怎么应对。只有 TA 这一行才会遇到，具体到东西和细节。不写大成功、大灾难、生病、死亡、分手、失业、恋爱。
+3. 只写 TA 自己。不对谁说话，不出现“你”，不提用户、打卡、任务、目标、进度、自律，不劝人，不讲道理，不带人生感悟。情绪只因为 TA 自己的事。
+4. title：4 到 12 个字，事情的名字，不写“一周”“这周”。
+5. doing：2 到 6 个字，此刻在做的动作，多数以“在”开头（在挑杯子）。
+6. mood：只能是 ${STORY_MOODS.join("、")} 之一，4 拍要有起伏，不要都一样。
+7. note：6 到 16 个字，越短越好，TA 随手写的便签，完全按 persona.speech 的口吻。data.fullPunctuation 为 true 时用完整的逗号句号，否则不用逗号和句号，用空格断开。只说一件具体的事，不总结。
+8. ask：2 到 6 个字，别人听完这一拍会追问的话（后来呢、回了吗），不写“我”。
+9. data.avoidTitles 里的事都发生过了，不要写同样或相近的事，也不要围着同一样东西再写一遍，标题也不要相近。data.recentEndings 是之前几周的结局，这次不要用同一种反转，也不要用同样的句子。data.reference 只用来看格式和长短，不要用它的事件和句子。
+10. data.sequel 不为 null 时：这周的事必须是 sequel.title 那件事结束（sequel.ending）之后引出来的新麻烦或新变化，第一拍的 note 要让人一眼看出和那件事有关，点出里面的人或东西；标题仍然要新。data.sequel 为 null 时：写一件和之前都无关的新事。`,
   plan: (count: number) => `你是 Day UP 的目标规划助手，像一位懂训练学、营养学和学习科学的教练。根据 data 里的愿望（wish）、起点（start）、每天可用分钟数（time）、周数（weeks）、现实限制（limit）、每天的件数（count=${count}），以及 data.playbook（该领域原则 guide、已算好的数字 math、风险 unsafe），给出用户照着坚持就能达到、至少有明显效果的长期方案。只输出一个 JSON 对象，不要解释，不要 Markdown。结构：${planSchema(count)}。
 要求：${PLAN_RULES(count)}`,
   revise: (count: number) => `你是 Day UP 的目标规划助手。用户看过 data.previous 这份方案草稿后，提出了修改意见 data.feedback。请按意见修改并返回完整方案，只输出一个 JSON 对象，第一个字段是 note≤60字（一句话告诉用户改了什么），其余字段与 previous 相同：{note, ${planSchema(count).slice(1)}。注意括号要和 previous 一样成对闭合。
@@ -150,7 +196,8 @@ async function callDify(env: Env, kind: "chat" | "plan", payload: Record<string,
   const key = kind === "chat" ? env.DIFY_CHAT_API_KEY : env.DIFY_PLAN_API_KEY;
   if (!key) throw new ApiError(503, "AI_NOT_CONFIGURED", kind === "chat" ? "伙伴的 AI 暂未连接，目标和记录仍可正常使用。" : "AI 规划暂未连接，请稍后重试。");
   const base = (env.DIFY_BASE_URL || "https://api.dify.ai/v1").replace(/\/+$/, "");
-  if (!base.startsWith("https://")) throw new ApiError(503, "AI_CONFIGURATION_ERROR", "AI 服务配置不可用。");
+  // 只有本机回环地址可以不走 https（smoke 用假的 Dify 测失败路径）
+  if (!/^https:\/\/|^http:\/\/127\.0\.0\.1[:/]/.test(base)) throw new ApiError(503, "AI_CONFIGURATION_ERROR", "AI 服务配置不可用。");
   const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), kind === "chat" ? 40_000 : 70_000);
   try {
     const res = await fetch(base + (kind === "chat" ? "/chat-messages" : "/workflows/run"), {
@@ -329,17 +376,32 @@ export function generateReview(env: Env, user: AppUser, facts: ReviewFacts): Pro
 }
 
 /* ---------- 伙伴对话与主动关心 ---------- */
+/** 这周的小事。只发角色设定和之前的标题，不发任何用户数据。不合格重写一次，再不合格由调用方退回手写内容。 */
+export type StoryInput = { id: string; weekOf: string; angle: string | null; avoid: string[]; endings: string[]; sequel: { title: string; ending: string } | null };
+export function generateStory(env: Env, userId: string, input: StoryInput): Promise<Arc> {
+  const { id, weekOf, angle, avoid, endings, sequel } = input, c = character(id), soul = soulOf(id);
+  const { self, temper, peeves, loves, takes, speech, vibe } = soul, { name, age, gender, occupation, bio } = c;
+  return run(env, userId, "story", () => structured(env, userId, "story", { persona: { name, age, gender, occupation, bio, vibe, self, temper, peeves, loves, takes, speech }, weekOf, angle, fullPunctuation: PERIOD_OK.has(id), avoidTitles: avoid, recentEndings: endings, sequel, reference: { title: soul.arcs[0].title, beats: soul.arcs[0].beats.map(([doing, mood, note, ask]) => ({ doing, mood, note, ask })) } }, v => validateStory(v, id, avoid)));
+}
+
 export type HistoryRow = { role: string; text: string; created_at: string; kind: string };
-export type CompanionInput = { user: AppUser; today: Record<string, unknown> | null; history: HistoryRow[]; memories: string[] };
+export type CompanionInput = { user: AppUser; today: Record<string, unknown> | null; history: HistoryRow[]; memories: string[]; life: DayState; level: number; threads: { label: string; when: string }[] };
 export type ChatInput = CompanionInput & { text: string; intent: string };
-export type InviteReason = "morning" | "task" | "back" | "afternoon";
-export type InviteInput = CompanionInput & { reason: InviteReason; task: { title: string; target: number; unit: string; progress: number } | null };
+export type InviteReason = "morning" | "task" | "back" | "afternoon" | "thread";
+export type InviteInput = CompanionInput & { reason: InviteReason; task: { title: string; target: number; unit: string; progress: number } | null; thread?: { label: string; text: string; before: boolean }; pushed?: boolean };
 
 const OCCASION: Record<InviteReason, string> = {
-  morning: "用户今天第一次打开 Day UP，是早上。",
-  afternoon: "下午，用户正在用 Day UP，你想起了一句想对 TA 说的话。",
+  morning: "早上，你手上正忙着自己的事，顺手跟 TA 说一句。默认说你自己今天的事，不提 TA 的任务。",
+  afternoon: "下午，你今天的事有了点进展，想跟人说一句。",
   task: "傍晚了，今天还有没做完的事。",
-  back: "用户隔了几天才回来。不追问去哪了，不让 TA 有负担。",
+  back: "用户隔了几天才回来。不追问去哪了，不让 TA 有负担，也可以直接说你这几天的事。",
+  thread: "你想起 TA 之前说过的一件事。",
+};
+
+/** 推送时用户不在场，这两种情况的说法和页面里不一样 */
+const PUSH_OCCASION: Partial<Record<InviteReason, string>> = {
+  back: "用户有几天没来了，现在也没回来，你只是想起 TA。只说你这几天的事。不说“回来”，不问去哪了，不提计划。",
+  task: "傍晚了，今天还有一件事可以做。不说“没做”“没完成”，就说一句做不做都行的邀请。",
 };
 
 function localParts(tz: string) {
@@ -367,7 +429,7 @@ function companionPayload(input: CompanionInput, mode: "chat" | "action") {
     date: t.date, time: { now: t.now, local: t.local, timezone: user.tz },
     userName: user.name,
     delivery: { kind: "reply" },
-    companion: companionContext(user.companionId, user.personality, user.rel, mode),
+    companion: companionContext(user.companionId, user.personality, user.rel, mode, { life: input.life, level: input.level }),
     mode,
     today: input.today,
     approvedMemories: user.memoryOn ? input.memories.slice(-15) : [],
@@ -378,36 +440,58 @@ function companionPayload(input: CompanionInput, mode: "chat" | "action") {
   };
 }
 
-export function generateChat(env: Env, input: ChatInput): Promise<string> {
-  const { user } = input;
+export type CompanionReply = { text: string; mood: string | null };
+
+export function generateChat(env: Env, input: ChatInput): Promise<CompanionReply> {
+  const { user, life, text, intent } = input, name = character(user.companionId).name;
   return run(env, user.id, "chat", async () => {
-    if (mockMode(env)) {
-      const m = mockLines(user.companionId, user.personality), nt = (input.today as any)?.nextTask as string | undefined;
-      return input.intent === "start" && nt ? m.start(nt) : (m as any)[input.intent] || m.free;
+    if (mockMode(env)) return { text: mockLineFor(input), mood: null };
+    const context = companionPayload(input, ["start", "stuck", "tired"].includes(intent) ? "action" : "chat");
+    const say = directive({ id: user.companionId, name, life, text, history: input.history, level: input.level, spice: user.spice, intent, threads: input.threads, hour: hourOf(user.tz) });
+    const hashed = await privateUser(user.id);
+    const ask = (extra = "") => callDify(env, "chat", { inputs: { context: JSON.stringify(context) }, query: `${say}${extra}\n\n用户刚发来：${text}`, response_mode: "blocking", user: hashed, auto_generate_name: false });
+    let out = humanize(cleanAnswer((await ask())?.answer), user.companionId, name);
+    // 不拿关系施压、不骂人：命中就重写一次，还不行就用角色自己的固定台词
+    if (crossesLine(out.text, text)) {
+      out = humanize(cleanAnswer((await ask("\n上一版越线了（拿没做的事压 TA、骂了 TA 本人，或者把 TA 的难受说轻了）。重写：只接 TA 的话，不提任务进度，不骂人，不催，不说“而已”。"))?.answer), user.companionId, name);
+      if (crossesLine(out.text, text)) out = { text: isHeavy(text) ? soulOf(user.companionId).lines.tired : soulOf(user.companionId).lines.free, mood: null };
     }
-    const context = companionPayload(input, ["start", "stuck", "tired"].includes(input.intent) ? "action" : "chat");
-    const res = await callDify(env, "chat", { inputs: { context: JSON.stringify(context) }, query: input.text, response_mode: "blocking", user: await privateUser(user.id), auto_generate_name: false });
-    return cleanAnswer(res?.answer);
+    return out;
   });
 }
+function mockLineFor(input: ChatInput) {
+  const { user, intent, text, life } = input, nt = (input.today as any)?.nextTask as string | undefined;
+  if (user.personality && user.personality !== character(user.companionId).defaultPersonality) {
+    const m = mockLines(user.companionId, user.personality);
+    return intent === "start" && nt ? m.start(nt) : (m as any)[intent] || m.free;
+  }
+  return mockReply(user.companionId, text, intent, life, { n: user.name, t: nt });
+}
+const hourOf = (tz: string) => { try { return Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(new Date())); } catch { return 12; } };
 
 /** 伙伴主动开口。只新增一条伙伴消息，不伪造用户发言，也不改动任何记录。 */
 export function generateInvite(env: Env, input: InviteInput): Promise<string> {
-  const { user, reason } = input;
+  const { user, reason, life, thread, pushed } = input, name = character(user.companionId).name;
   return run(env, user.id, "invite", async () => {
     if (mockMode(env)) {
       const m = mockLines(user.companionId, user.personality), t = input.task?.title || "第一件事";
-      return reason === "morning" ? m.morning(user.name, t) : reason === "task" ? m.evening(t) : reason === "back" ? m.back(user.name) : m.chat;
+      // 推送时 TA 还没回来，不能说“你回来了”
+      if (pushed && reason === "back") return life.note;
+      if (reason === "thread" && thread) return thread.before ? `今天${thread.label}对吧\n我这边${life.doing} 你去吧` : `那个${thread.label}\n后来怎么样了`;
+      return reason === "morning" ? `${m.morning(user.name, t)}\n${life.note}` : reason === "task" ? m.evening(t) : reason === "back" ? m.back(user.name) : life.note;
     }
     const base = companionPayload(input, reason === "task" ? "action" : "chat");
-    const context = { ...base, delivery: { kind: "invitation", reason: reason === "task" ? "task" : "welcome" }, invitation: { reason: reason === "task" ? "task" : "welcome", occasion: OCCASION[reason], task: input.task }, initiatedBy: "in-app-invitation" };
-    const query = reason === "task"
-      ? "这是一条站内主动消息，用户没有发新消息。依据 invitation.task 的真实标准与进展，用当前角色的口吻发出一句可以拒绝的行动邀请。不要编造用户发言，不替用户确认行动。"
-      : base.conversationStatus.lastMessageRole === "assistant"
-        ? "这是一条站内主动消息。上一条由你发出，用户尚未回复。这次只说一两句陈述，不提问，不催回复，不猜 TA 此刻在做什么。"
-        : `这是一条站内主动消息，用户没有发新消息。${OCCASION[reason]}像这个角色想起了要对 TA 说的一句话，通常一两句，说到便停，不要求对方一定接话。`;
+    const context = { ...base, delivery: { kind: "invitation", reason: reason === "task" ? "task" : "welcome" }, invitation: { reason: reason === "task" ? "task" : "welcome", occasion: pushed ? PUSH_OCCASION[reason] || OCCASION[reason] : OCCASION[reason], task: input.task }, initiatedBy: "in-app-invitation" };
+    const voice = `你就是${name}，此刻${life.doing}，心情：${life.mood}，今天想的是：${life.note}。按 soul.speech 打字，1 到 2 条，短，用换行隔开，句尾不写句号，不提“提醒”“记录”这种词。${pushed ? "这句话会变成手机通知，TA 现在没开着页面。第一条不超过 16 个字、单独看得懂，不说“你又没完成”“还没做”这类话，不提落下了多少。" : ""}`;
+    const query = reason === "thread" && thread
+      ? `这是一条站内主动消息，用户没有发新消息。${voice}TA 之前说过：「${thread.text}」。${thread.before ? "就是今天的事，随口说一句，不说教。" : "那件事应该已经过去了，像朋友一样随口问一句怎么样了，不追问。"}`
+      : reason === "task"
+        ? `这是一条站内主动消息，用户没有发新消息。${voice}依据 invitation.task 的真实标准与进展，用你的口吻说一句可以拒绝的邀请。不要编造用户发言，不替用户确认行动。`
+        : base.conversationStatus.lastMessageRole === "assistant"
+          ? `这是一条站内主动消息。上一条由你发出，用户尚未回复。${voice}这次只说你自己的事，不提问，不催回复，不猜 TA 此刻在做什么。`
+          : `这是一条站内主动消息，用户没有发新消息。${voice}${(pushed && PUSH_OCCASION[reason]) || OCCASION[reason]}说到便停，不要求对方一定接话。`;
     const res = await callDify(env, "chat", { inputs: { context: JSON.stringify(context) }, query, response_mode: "blocking", user: await privateUser(user.id), auto_generate_name: false });
-    return cleanAnswer(res?.answer);
+    return humanize(cleanAnswer(res?.answer), user.companionId, name).text;
   });
 }
 

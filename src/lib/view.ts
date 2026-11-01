@@ -5,7 +5,10 @@ import type { AppUser, Env } from "./http";
 import { nowIso, uid } from "./http";
 import type { TaskT } from "./ai";
 import { aiSource, onDay } from "./ai";
+import { dayState } from "./persona";
 import { rhythmView } from "./rhythm";
+import { loadStory } from "./story";
+import { pushConfigured } from "./webpush";
 import { addDays, daysBetween, hourIn, md, mdCn, todayIn, weekday, weekStart, wkCn, ymdCn, WEEKDAY_CN } from "./time";
 
 export type GoalRow = { restart_from: string | null; restart_until: string | null; id: string; user_id: string; title: string; short: string; type: string; outcome: string; start_text: string; budget_minutes: number; weeks: number; start_date: string; deadline: string; metric_name: string; metric_unit: string; metric_target: number; metric_start: number | null; basis: string; caution: string; source: string };
@@ -67,11 +70,16 @@ export async function buildState(env: Env, user: AppUser) {
     dates: Array.from({ length: 7 }, (_, i) => Number(addDays(ws, i).slice(8, 10))),
     weekLabel: `${md(ws)} – ${md(addDays(ws, 6))}`, dateLabel: `${mdCn(today)} · ${wkCn(today)}`,
   };
+  const story = await loadStory(db, user, today);
   const companion = {
     id: user.companionId, rel: user.rel, remind: user.remind, personality: personalityOf(character(user.companionId), user.personality), memoryOn: user.memoryOn,
+    spice: user.spice, today: dayState(user.id, user.companionId, today, cal.hour, story.arc), storyPending: story.pending,
     bond: await bondView(db, user), memories: (await memoryList(db, user)).map(m => ({ id: m.id, text: m.text })),
+    threads: user.memoryOn ? (await db.prepare("SELECT id, label, text, due_date FROM threads WHERE user_id=? AND status='open' AND due_date>=? ORDER BY due_date LIMIT 6").bind(user.id, today).all<{ id: string; label: string; text: string; due_date: string }>()).results.map(t => ({ id: t.id, label: t.label, text: t.text, due: mdCn(t.due_date) })) : [],
   };
-  const base = { user: { id: user.id, email: user.email, name: user.name, adult: user.adult }, companion, cal, aiSource: aiSource(env) };
+  const devices = (await db.prepare("SELECT COUNT(*) AS n FROM push_subscriptions WHERE user_id=?").bind(user.id).first<{ n: number }>())?.n || 0;
+  const push = { ready: pushConfigured(env), key: env.VAPID_PUBLIC_KEY || "", muted: user.pushMuted, off: user.pushOff, devices };
+  const base = { user: { id: user.id, email: user.email, name: user.name, adult: user.adult }, companion, cal, push, aiSource: aiSource(env) };
   const goal = await activeGoal(db, user.id);
   if (!goal) return { ...base, goal: null };
 
@@ -144,7 +152,7 @@ export async function buildState(env: Env, user: AppUser) {
     },
     taskState: todayRows.map(r => ({ id: `t${r.slot}`, progress: r.progress, light: !!r.use_light, skip: !!r.skipped, note: r.note })),
     mode, adopted: reviewRow?.status === "adopted", adjusted: adjustedSoon, rhythm,
-    chat: msgs.map(m => ({ id: m.id, f: m.role === "user" ? "u" : "c", t: m.text, at: m.created_at, kind: m.kind, ...(m.source && !m.source.startsWith("invite:") ? { src: m.source } : {}), ...(m.card_slot ? { card: `t${m.card_slot}` } : {}), ...(m.opts_json ? { opts: JSON.parse(m.opts_json) } : {}) })),
+    chat: msgs.map(m => ({ id: m.id, f: m.role === "user" ? "u" : "c", t: m.text, at: m.created_at, kind: m.kind, ...(m.mood ? { mood: m.mood } : {}), ...(m.source && !m.source.startsWith("invite:") ? { src: m.source } : {}), ...(m.card_slot ? { card: `t${m.card_slot}` } : {}), ...(m.opts_json ? { opts: JSON.parse(m.opts_json) } : {}) })),
     weekdayNames: WEEKDAY_CN,
   };
 }

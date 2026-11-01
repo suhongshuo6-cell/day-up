@@ -141,7 +141,7 @@ body.scrolled .top { border-bottom-color: var(--line); }
 .bc-line::before { content: ""; position: absolute; left: 0; top: .25em; bottom: .25em; width: 2px; border-radius: 2px; background: var(--g-sun); transform-origin: top; animation: growY .7s var(--ease) both .2s; }
 .bc-src { display: block; margin: 8px 0 14px 14px; font-size: 11.5px; color: var(--ink-3); }
 @keyframes lineIn { from { opacity: 0; filter: blur(6px); transform: translateY(6px); } }
-.bc-act { display: flex; flex-wrap: wrap; gap: 8px; }
+.bc-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .bc-act .btn { flex: 1; min-width: 0; }
 .bc-act .btn span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 

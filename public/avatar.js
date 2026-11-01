@@ -222,7 +222,7 @@ window.DU_AVATAR = (() => {
 
   /** 半身立绘（透明背景，场景由外层容器提供） */
   function portrait(c, opts = {}) {
-    const f = opts.mood && has(c, `expr-${opts.mood}`) ? `expr-${opts.mood}` : has(c, 'full') ? 'full' : null;
+    const f = opts.mood && has(c, `expr-${opts.mood}`) ? `expr-${opts.mood}` : opts.mood && has(c, 'expr-default') ? 'expr-default' : has(c, 'full') ? 'full' : null;
     if (f) return `<img class="portrait-img ${opts.cls || ''} ${f === 'full' ? 'is-full' : 'is-bust'}" src="${src(c, f)}" alt="${c.name}的形象" decoding="async">`;
     const id = `p${++seq}`;
     return `<svg class="portrait-svg ${opts.cls || ''}" viewBox="10 26 180 214" preserveAspectRatio="xMidYMax meet" role="img" aria-label="${c.name}的形象">${draw(c, id)}</svg>`;

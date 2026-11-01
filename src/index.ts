@@ -1,16 +1,22 @@
 /* Day UP V3 · Cloudflare Worker 入口。/api/* 由这里处理，其余路径由静态资源（public/）提供。
    改动数据的接口都返回最新的完整视图（与 GET /api/state 相同），前端直接用它刷新，避免两边状态不一致。 */
 import { Hono } from "hono";
-import { ApiError, body, type Ctx, type HonoEnv, nowIso, num, oneOf, str, uid } from "./lib/http";
+import { ApiError, body, type Ctx, type Env, type HonoEnv, nowIso, num, oneOf, str, uid } from "./lib/http";
 import { createSession, currentUser, destroySession, hashPassword, limit, loadUser, requireUser, ROMANCE_PERSONALITY, sameOrigin, toUser, USER_COLS, type UserRow, verifyPassword } from "./lib/auth";
 import { anonHash, CLIENT_EVENTS, hasEvent, track, trackUser, userHash } from "./lib/events";
 import { CARE_SOURCE, careLine, chatMinutes, crisisSignal, LONG_CHAT_MINUTES, SAFETY_REPLY, SAFETY_SOURCE } from "./lib/safety";
-import { aiSource, COUNTS, generateAdjust, generateChat, generateInvite, generatePlan, generateRecount, generateReview, type ChangeT, type HistoryRow, type InviteReason, type PlanT, type ReviewFacts } from "./lib/ai";
+import { aiSource, COUNTS, generateAdjust, generateChat, generatePlan, generateRecount, generateReview, type ChangeT, type PlanT, type ReviewFacts } from "./lib/ai";
 import { character, COMPANION_IDS, INITIATIVES, PERSONALITY_IDS, RELS } from "./lib/companions";
+import { findThread, isCloser, memoryHint, pokeLine, soulOf, SPICES } from "./lib/persona";
 import { award, awardDay } from "./lib/bond";
+import { claimStory } from "./lib/story";
 import { activeGoal, buildState, currentStage, effTarget, ensureDay, isDone, loadStages, template, type TaskRow } from "./lib/view";
 import { awayDays, BACK_CHOICES, backTier, dayRow, ENERGY, TIME, tomorrowFirst, upsertDay, wrapupLine } from "./lib/rhythm";
-import { addDays, hourIn, md, mdCn, todayIn, weekStart, wkCn } from "./lib/time";
+import { addDays, md, mdCn, todayIn, weekStart, wkCn } from "./lib/time";
+import { PUSH_TYPES } from "./lib/invite";
+import { companionInputs as inputsOf, createInvite, findInvite, insertMsg, type MsgExtra, todaySummary as summaryOf } from "./lib/proactive";
+import { deliver, sweepPush } from "./lib/push";
+import { pushConfigured, validEndpoint, validKeys } from "./lib/webpush";
 
 const app = new Hono<HonoEnv>().basePath("/api");
 
@@ -75,6 +81,9 @@ app.get("/state", async c => {
   const user = await currentUser(c);
   if (!user) return c.json({ user: null, aiSource: aiSource(c.env) });
   c.set("user", user);
+  // 本周第一次打开：后台生成这周的小事，页面先用手写内容，不等模型
+  const job = await claimStory(c.env, user);
+  if (job) c.executionCtx.waitUntil(job());
   return state(c);
 });
 
@@ -416,28 +425,9 @@ app.post("/review/adopt", async c => {
 });
 
 /* ---------- 伙伴 ---------- */
-/** 今天的情况：给伙伴看的摘要，以及下一件没做完的事。 */
-async function todaySummary(c: Ctx) {
-  const user = c.get("user"), db = c.env.DB, goal = await activeGoal(db, user.id);
-  if (!goal || goal.start_date > today(c)) return { ctx: null, next: null as TaskRow | null, mode: "normal" };
-  const { rows, stages, date } = await todayContext(c);
-  const mode = (await db.prepare("SELECT mode FROM days WHERE user_id=? AND goal_id=? AND date=?").bind(user.id, goal.id, date).first<{ mode: string }>())?.mode || "normal";
-  const next = mode === "rest" ? null : rows.find(r => !r.skipped && !isDone(r)) || null;
-  const title = (r: TaskRow) => (r.use_light && r.light_title ? r.light_title : r.title);
-  return {
-    mode, next,
-    ctx: { goal: goal.title, outcome: goal.outcome, stage: currentStage(stages).title, dayMode: mode, date, tasks: rows.map(r => ({ title: title(r), done: isDone(r), progress: r.progress, target: effTarget(r), unit: r.unit, skipped: !!r.skipped, note: r.note })), doneCount: rows.filter(isDone).length, nextTask: next ? title(next) : null },
-  };
-}
-async function companionInputs(c: Ctx) {
-  const user = c.get("user"), db = c.env.DB;
-  const history = (await db.prepare("SELECT role, text, created_at, kind FROM messages WHERE user_id=? AND companion_id=? ORDER BY created_at DESC LIMIT 30").bind(user.id, user.companionId).all<HistoryRow>()).results.reverse();
-  const memories = user.memoryOn ? (await db.prepare("SELECT text FROM memories WHERE user_id=? ORDER BY created_at DESC LIMIT 15").bind(user.id).all<{ text: string }>()).results.map(r => r.text).reverse() : [];
-  return { history, memories };
-}
-const addMsg = (c: Ctx, role: string, text: string, extra: { source?: string; kind?: string; card?: number | null; opts?: string | null; at?: string } = {}) =>
-  c.env.DB.prepare("INSERT INTO messages(id,user_id,companion_id,role,text,source,card_slot,opts_json,kind,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)")
-    .bind(uid("msg"), c.get("user").id, c.get("user").companionId, role, text, extra.source || "", extra.card ?? null, extra.opts ?? null, extra.kind || "chat", extra.at || nowIso());
+const todaySummary = (c: Ctx) => summaryOf(c.env.DB, c.get("user"));
+const companionInputs = (c: Ctx) => inputsOf(c.env.DB, c.get("user"));
+const addMsg = (c: Ctx, role: string, text: string, extra: MsgExtra = {}) => insertMsg(c.env.DB, c.get("user"), role, text, extra);
 
 /** 第一次和这位伙伴相处：记下“初次见面”，并由伙伴先打招呼。 */
 async function meet(c: Ctx) {
@@ -445,7 +435,7 @@ async function meet(c: Ctx) {
   const seen = await db.prepare("SELECT 1 FROM bond_events WHERE user_id=? AND companion_id=? AND kind='meet'").bind(user.id, user.companionId).first();
   if (seen) return;
   await award(db, user, "meet", "once", 0, date, "初次见面");
-  await addMsg(c, "companion", character(user.companionId).opening, { source: "初次见面", kind: "invite" }).run();
+  await addMsg(c, "companion", soulOf(user.companionId).opening, { source: "初次见面", kind: "invite" }).run();
 }
 
 app.post("/chat", async c => {
@@ -463,23 +453,52 @@ app.post("/chat", async c => {
     await trackUser(db, user.id, "crisis_hit");
     return state(c);
   }
-  const { history, memories } = await companionInputs(c);
+  const inputs = await companionInputs(c);
   await addMsg(c, "user", text).run();
+  // 用户提到“某天有件事”：记下来，到日子伙伴会问一句（关闭“记得的事”时不记）
+  if (user.memoryOn) {
+    const th = findThread(text, today(c));
+    if (th) {
+      await db.prepare("INSERT OR IGNORE INTO threads(id,user_id,label,text,due_date,status,created_at) VALUES(?,?,?,?,?,'open',?)").bind(uid("thr"), user.id, th.label, th.text, th.due, nowIso()).run();
+      await trackUser(db, user.id, "thread_found", { label: th.label });
+    }
+  }
+  const lastMine = [...inputs.history].reverse().find(m => m.role !== "user" && m.text)?.text || "";
+  // 对方只回了“嗯”“好”，上一句也没问问题：有时候就不接了，和真人一样；不调用模型
+  if (intent === "free" && isCloser(text) && !/[？?]\s*$/.test(lastMine) && Math.random() < .45) {
+    await trackUser(db, user.id, "companion_silent");
+    return c.json({ ...(await buildState(c.env, user)), silent: true });
+  }
   const { ctx, next } = await todaySummary(c);
-  const answer = await generateChat(c.env, { user, text, intent, today: ctx, history, memories });
+  const answer = await generateChat(c.env, { user, text, intent, today: ctx, ...inputs });
   const src = aiSource(c.env) === "mock" ? "演示回复 · 未接入 AI" : "";
   const at = (ms: number) => new Date(Date.now() + ms).toISOString();
   const opts = intent === "tired" ? JSON.stringify([["mode", "light", "换成轻量版"], ["mode", "one", "只做一件"], ["mode", "rest", "今天休息"]]) : null;
   const card = (intent === "start" || intent === "stuck") && next ? next.slot : null;
   const n = (await db.prepare("SELECT COUNT(*) AS n FROM messages WHERE user_id=? AND companion_id=? AND role='user' AND created_at>=?").bind(user.id, user.companionId, new Date(Date.now() - 86400_000).toISOString()).first<{ n: number }>())?.n || 1;
   await db.batch([
-    addMsg(c, "companion", answer, { source: src, at: at(5) }),
+    addMsg(c, "companion", answer.text, { source: src, at: at(5), mood: answer.mood }),
     ...(card ? [addMsg(c, "companion", "", { card, at: at(10) })] : []),
     ...(opts ? [addMsg(c, "companion", "", { opts, at: at(10) })] : []),
   ]);
   await award(db, user, "chat", `${today(c)}:${Math.min(n, 5)}`, 2, today(c));
   await award(db, user, "firstChat", "once", 0, today(c), "第一次聊天");
   await careIfLong(c);
+  // 像长期事实的话，问一句要不要记住；用户点了才入库
+  const hint = user.memoryOn && intent === "free" ? memoryHint(text) : null;
+  const known = hint ? await db.prepare("SELECT 1 FROM memories WHERE user_id=? AND text=?").bind(user.id, hint).first() : null;
+  const showHint = hint && !known ? hint : null;
+  if (showHint) await trackUser(db, user.id, "memory_hint");
+  return c.json({ ...(await buildState(c.env, user)), ...(showHint ? { memoryHint: showHint } : {}) });
+});
+
+/** 拍一拍：不调用模型、不记羁绊，一天最多 20 次，只是一个不用想说什么就能碰一下的小动作。 */
+app.post("/companion/poke", async c => {
+  const user = c.get("user"), db = c.env.DB, dayAgo = new Date(Date.now() - 86400_000).toISOString();
+  const n = (await db.prepare("SELECT COUNT(*) AS n FROM messages WHERE user_id=? AND kind='poke' AND created_at>=?").bind(user.id, dayAgo).first<{ n: number }>())?.n || 0;
+  if (n >= 20) throw new ApiError(429, "POKE_LIMIT", "今天拍得够多了，TA 要生气了（并没有）。");
+  await addMsg(c, "companion", pokeLine(user.companionId), { kind: "poke", source: "poke" }).run();
+  await trackUser(db, user.id, "companion_poke");
   return state(c);
 });
 
@@ -495,34 +514,56 @@ async function careIfLong(c: Ctx) {
   await trackUser(db, user.id, "long_chat_nudge");
 }
 
-/** 伙伴主动开口：打开页面时和停留期间由前端调用，服务端按主动程度、时段和间隔决定这次要不要说话。 */
-const INVITE_QUOTA: Record<string, number> = { 安静: 0, 适度: 2, 活跃: 3 };
+/** 伙伴主动开口：打开页面时和停留期间由前端调用。判断和定时推送共用（lib/proactive.ts），所以配额也共用。 */
 app.post("/companion/checkin", async c => {
-  const user = c.get("user"), db = c.env.DB, quota = INVITE_QUOTA[user.remind] ?? 2, hour = hourIn(user.tz), date = today(c);
-  if (!quota || hour < 7 || hour >= 23 || user.quietDate === date) return state(c);
-  const recent = (await db.prepare("SELECT role, kind, source, created_at FROM messages WHERE user_id=? AND companion_id=? ORDER BY created_at DESC LIMIT 40").bind(user.id, user.companionId).all<{ role: string; kind: string; source: string; created_at: string }>()).results;
-  const dayOf = (iso: string) => todayIn(user.tz, new Date(iso));
-  // 初次见面的招呼不占主动次数
-  const invitesToday = recent.filter(m => m.source.startsWith("invite:") && dayOf(m.created_at) === date);
-  const since = (iso?: string) => (iso ? Date.now() - Date.parse(iso) : Infinity);
-  if (invitesToday.length >= quota || since(invitesToday[0]?.created_at) < (user.remind === "活跃" ? 2 : 3) * 3600_000 || since(recent[0]?.created_at) < 15 * 60_000) return state(c);
-  const had = (r: string) => invitesToday.some(m => m.source === `invite:${r}`);
-  const lastUser = recent.find(m => m.role === "user")?.created_at;
-  const lastRecord = (await db.prepare("SELECT MAX(updated_at) AS t FROM daily_tasks WHERE user_id=? AND progress>0").bind(user.id).first<{ t: string | null }>())?.t || undefined;
-  const away = Math.min(since(lastUser), since(lastRecord));
-  const { ctx, next, mode } = await todaySummary(c);
-  let reason: InviteReason | null = null;
-  if (away > 2 * 86400_000 && Number.isFinite(away) && !invitesToday.length) reason = "back";
-  else if (!invitesToday.length && hour < 12) reason = "morning";
-  else if (hour >= 18 && next && mode !== "rest" && !had("task")) reason = "task";
-  else if (user.remind === "活跃" && hour >= 13 && hour < 18 && !had("afternoon")) reason = "afternoon";
-  if (!reason) return state(c);
-  const { history, memories } = await companionInputs(c);
-  const task = next ? { title: next.use_light && next.light_title ? next.light_title : next.title, target: effTarget(next), unit: next.unit, progress: next.progress } : null;
-  const text = await generateInvite(c.env, { user, reason, task: reason === "task" ? task : null, today: ctx, history, memories });
-  await addMsg(c, "companion", text, { kind: "invite", source: `invite:${reason}` }).run();
-  const out = await buildState(c.env, user);
-  return c.json({ ...out, invite: { text, reason } });
+  const user = c.get("user"), pick = await findInvite(c.env.DB, user);
+  const made = pick && await createInvite(c.env, user, pick);
+  if (!made) return state(c);
+  if (made.thread) await trackUser(c.env.DB, user.id, "thread_asked");
+  return c.json({ ...(await buildState(c.env, user)), invite: { text: made.text, reason: made.reason } });
+});
+
+/* ---------- 推送 ---------- */
+const MAX_DEVICES = 5;
+app.post("/push/subscribe", async c => {
+  const b = await body(c), user = c.get("user"), db = c.env.DB;
+  if (!pushConfigured(c.env)) throw new ApiError(503, "PUSH_NOT_READY", "推送还没有配置好。");
+  const endpoint = str(b.endpoint, "推送地址", 1000), old = typeof b.old === "string" ? b.old : "", keys = (b.keys || {}) as Record<string, unknown>;
+  const p256dh = str(keys.p256dh, "推送密钥", 200), auth = str(keys.auth, "推送密钥", 100);
+  if (!validEndpoint(c.env, endpoint) || !validKeys(p256dh, auth)) throw new ApiError(400, "INVALID_SUBSCRIPTION", "这个推送订阅不正确。");
+  await limit(c, `push:${user.id}`, 30, 60);
+  const fresh = !(await db.prepare("SELECT 1 FROM push_subscriptions WHERE endpoint=? AND user_id=?").bind(endpoint, user.id).first());
+  await db.batch([
+    ...(old ? [db.prepare("DELETE FROM push_subscriptions WHERE endpoint=? AND user_id=?").bind(old, user.id)] : []),
+    db.prepare("INSERT INTO push_subscriptions(endpoint,user_id,p256dh,auth,ua,created_at) VALUES(?,?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id, p256dh=excluded.p256dh, auth=excluded.auth, ua=excluded.ua").bind(endpoint, user.id, p256dh, auth, (c.req.header("user-agent") || "").slice(0, 200), nowIso()),
+    db.prepare("DELETE FROM push_subscriptions WHERE user_id=? AND endpoint NOT IN (SELECT endpoint FROM push_subscriptions WHERE user_id=? ORDER BY created_at DESC LIMIT ?)").bind(user.id, user.id, MAX_DEVICES),
+  ]);
+  if (fresh) await trackUser(db, user.id, "push_subscribe");
+  return state(c);
+});
+app.post("/push/unsubscribe", async c => {
+  const b = await body(c), user = c.get("user");
+  await c.env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint=? AND user_id=?").bind(str(b.endpoint, "推送地址", 1000), user.id).run();
+  await trackUser(c.env.DB, user.id, "push_unsubscribe");
+  return state(c);
+});
+app.put("/push/prefs", async c => {
+  const b = await body(c), user = c.get("user");
+  const pushMuted = b.muted === undefined ? user.pushMuted : !!b.muted;
+  const pushOff = b.off === undefined ? user.pushOff : Array.isArray(b.off) ? b.off.map(x => oneOf(x, "通知类型", PUSH_TYPES)) : [];
+  await c.env.DB.prepare("UPDATE users SET push_muted=?, push_off=? WHERE id=?").bind(pushMuted ? 1 : 0, JSON.stringify(pushOff), user.id).run();
+  c.set("user", { ...user, pushMuted, pushOff });
+  await trackUser(c.env.DB, user.id, "push_prefs", { muted: pushMuted, off: pushOff.length });
+  return state(c);
+});
+/** 发一条试试：用户自己点的，用来确认这台设备真的能收到。不进对话，不占配额。 */
+app.post("/push/test", async c => {
+  const user = c.get("user");
+  if (!pushConfigured(c.env)) throw new ApiError(503, "PUSH_NOT_READY", "推送还没有配置好。");
+  await limit(c, `push-test:${user.id}`, 5, 60);
+  const sent = await deliver(c.env, user.id, { title: `${character(user.companionId).name}：这样能收到吗`, body: "收到就好。不想要的话，通知设置里随时能关", url: "/?open=chat&from=push&r=test", tag: "du-test", reason: "test", always: true }, 600);
+  if (!sent.ok) throw new ApiError(502, "PUSH_FAILED", sent.gone ? "这台设备的订阅已经失效，请重新开启通知。" : "推送服务这次没有接收，请稍后再试。");
+  return c.json(sent);
 });
 
 /* ---------- 记得的事 ---------- */
@@ -536,6 +577,12 @@ app.post("/memories", async c => {
 app.delete("/memories/:id", async c => {
   const user = c.get("user");
   await c.env.DB.prepare("DELETE FROM memories WHERE id=? AND user_id=?").bind(c.req.param("id"), user.id).run();
+  return state(c);
+});
+
+app.delete("/threads/:id", async c => {
+  const user = c.get("user");
+  await c.env.DB.prepare("DELETE FROM threads WHERE id=? AND user_id=?").bind(c.req.param("id"), user.id).run();
   return state(c);
 });
 
@@ -554,6 +601,7 @@ app.put("/companion", async c => {
   // 换伙伴时，性格底色回到新角色的默认值，除非这次一起指定
   const personality = b.personality === undefined ? (companionId === user.companionId ? user.personality : null) : b.personality === null ? null : oneOf(b.personality, "性格底色", PERSONALITY_IDS);
   const memoryOn = b.memoryOn === undefined ? user.memoryOn : !!b.memoryOn;
+  const spice = b.spice === undefined ? user.spice : oneOf(b.spice, "说话的冲劲", SPICES);
   // 恋人关系和“反差浪漫”只对确认已满 18 岁的用户开放；确认一次即可，记下确认时间
   let adult = user.adult;
   if (!adult && ((rel === "恋人" && user.rel !== "恋人") || (personality === ROMANCE_PERSONALITY && user.personality !== ROMANCE_PERSONALITY))) {
@@ -563,10 +611,13 @@ app.put("/companion", async c => {
     await trackUser(c.env.DB, user.id, "adult_confirm");
     adult = true;
   }
-  await c.env.DB.prepare("UPDATE users SET companion_id=?, rel=?, remind=?, personality=?, memory_on=? WHERE id=?").bind(companionId, rel, remind, personality, memoryOn ? 1 : 0, user.id).run();
-  c.set("user", { ...user, companionId, rel, remind, personality, memoryOn, adult });
+  await c.env.DB.prepare("UPDATE users SET companion_id=?, rel=?, remind=?, personality=?, memory_on=?, spice=? WHERE id=?").bind(companionId, rel, remind, personality, memoryOn ? 1 : 0, spice, user.id).run();
+  c.set("user", { ...user, companionId, rel, remind, personality, memoryOn, adult, spice });
   if (await activeGoal(c.env.DB, user.id)) await meet(c);
   return state(c);
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  scheduled: async (_event, env) => { await sweepPush(env); },
+} satisfies ExportedHandler<Env>;

@@ -237,3 +237,89 @@
 .chat-head .ch-b small .online { display: inline-block; margin-right: 6px; vertical-align: 1px; }
 @media (max-width: 960px) { .chat-head > .icon-btn { display: none; } }
 @media (max-width: 420px) { .chat-head { gap: 8px; padding: 12px; } .chat-head .btn.xs { padding: 0 8px; } }
+
+/* ---------- V3.2 活人感：TA 今天的日子、拍一拍、表情符号、气泡节奏 ---------- */
+@media (min-width: 1081px) { .chat-layout { grid-template-columns: minmax(0, 1fr) 360px; } }
+.cmp-hero .ch-art { display: block; width: 100%; height: 292px; padding: 0; border: 0; cursor: pointer; background: var(--tint); text-align: left; }
+.ch-art > img.is-bust { width: 92%; height: 100%; transform-origin: 50% 100%; left: 4%; transform: none; animation: artIn .6s var(--spring) both, breathe 5.6s ease-in-out .7s infinite; }
+@keyframes breathe { 50% { transform: scale(1.012) translateY(-1px); } }
+.tod-dawn .cs-sky::after, .tod-day .cs-sky::after, .tod-dusk .cs-sky::after, .tod-night .cs-sky::after { content: ""; position: absolute; inset: 0; }
+.tod-dawn .cs-sky::after { background: linear-gradient(180deg, rgba(255, 211, 170, .55), rgba(255, 255, 255, 0) 70%); }
+.tod-day .cs-sky::after { background: linear-gradient(180deg, rgba(190, 220, 255, .42), rgba(255, 255, 255, 0) 70%); }
+.tod-dusk .cs-sky::after { background: linear-gradient(180deg, rgba(239, 110, 120, .42), rgba(255, 178, 76, .22) 55%, rgba(255, 255, 255, 0)); }
+.tod-night .cs-sky::after { background: linear-gradient(180deg, rgba(30, 28, 74, .78), rgba(107, 92, 255, .22) 60%, rgba(255, 255, 255, 0)); }
+.ch-status { position: absolute; left: 12px; top: 12px; z-index: 2; display: inline-flex; align-items: center; gap: 7px; max-width: calc(100% - 24px); padding: 6px 11px; border-radius: 99px; font-size: 12.5px; font-weight: 600; color: #15131c; background: rgba(255, 255, 255, .86); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.ch-status em { font-style: normal; font-weight: 600; color: #6a6d78; padding-left: 7px; border-left: 1px solid rgba(12, 14, 24, .14); }
+.ch-poke { position: absolute; right: 12px; bottom: 12px; z-index: 2; padding: 4px 10px; border-radius: 99px; font-size: 11.5px; font-weight: 600; color: #15131c; background: rgba(255, 255, 255, .82); opacity: 0; transition: opacity .2s var(--ease); }
+.ch-art:hover .ch-poke, .ch-art:focus-visible .ch-poke { opacity: 1; }
+.ch-art.poked > img, .pokeable.poked { animation: pokeHop .46s var(--spring) both; }
+@keyframes pokeHop { 30% { transform: translateY(-7px) rotate(-1.4deg); } 62% { transform: translateY(1px) rotate(.8deg); } }
+.pokeable { padding: 0; border: 0; background: none; cursor: pointer; }
+.mood-mark { position: absolute; z-index: 2; right: 18%; top: 15%; width: 30px; height: 30px; display: grid; place-items: center; font-style: normal; font-weight: 800; font-size: 22px; line-height: 1; color: var(--acc); pointer-events: none; animation: markIn .5s var(--spring) both, markFloat 3s ease-in-out .5s infinite; }
+.mood-mark svg { width: 100%; height: 100%; }
+.mood-mark.m-烦 { color: #e5484d; }
+.mood-mark.m-累, .mood-mark.m-紧张 { color: #5aa7e6; width: 20px; height: 20px; }
+.mood-mark.m-困 { color: #7c79c9; font-size: 18px; }
+.mood-mark.m-困 b { font-size: 13px; position: relative; top: -9px; margin-left: 1px; }
+.mood-mark.m-走神, .mood-mark.m-无聊 { color: #7d808c; }
+@keyframes markIn { from { opacity: 0; transform: scale(.5); } }
+@keyframes markFloat { 50% { transform: translateY(-4px); } }
+.ch-id { padding: 14px 18px 0; }
+.ch-hook { margin-top: 6px; font-size: 13.5px; color: var(--ink-2); line-height: 1.55; }
+.ch-note { position: relative; margin: 12px 14px 14px; padding: 12px 14px; border-radius: 14px; background: color-mix(in oklab, var(--acc) 7%, var(--card)); border: 1px solid color-mix(in oklab, var(--acc) 16%, transparent); }
+.ch-note small { display: block; font-size: 11px; font-weight: 600; color: var(--ink-3); }
+.ch-note p { margin-top: 4px; font-size: 14.5px; line-height: 1.6; color: var(--ink); }
+.ch-ask { display: inline-flex; align-items: center; gap: 5px; margin-top: 8px; padding: 0; border: 0; background: none; font-size: 13px; font-weight: 600; color: color-mix(in oklab, var(--acc) 45%, var(--ink)); cursor: pointer; }
+.ch-ask .ic { width: 13px; height: 13px; transition: transform .2s var(--ease); }
+.ch-ask:hover .ic { transform: translateX(3px); }
+.wk-title { margin: -2px 0 10px; font-size: 15px; font-weight: 700; line-height: 1.45; }
+.wk { display: flex; flex-direction: column; list-style: none; padding: 0; margin: 0; }
+.wk li { position: relative; display: grid; grid-template-columns: 34px minmax(0, 1fr); column-gap: 8px; padding: 0 0 12px 16px; }
+.wk li:last-child { padding-bottom: 0; }
+.wk li > i { position: absolute; left: 0; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--line-3); }
+.wk li:not(:last-child)::before { content: ""; position: absolute; left: 3.5px; top: 16px; bottom: -4px; width: 1px; background: var(--line-2); }
+.wk li span { font-size: 12px; font-weight: 600; color: var(--ink-3); line-height: 1.7; }
+.wk li p { font-size: 13px; line-height: 1.6; color: var(--ink-2); }
+.wk li.now > i { background: var(--rose, #ef5a78); box-shadow: 0 0 0 3px rgba(239, 90, 120, .18); }
+.wk li.now p { color: var(--ink); font-weight: 600; }
+.wk li.later p { color: var(--ink-3); }
+.cb-lv { white-space: nowrap; }
+.poke-row { align-self: center; font-size: 12px; color: var(--ink-3); animation: fadeIn .3s var(--ease) both; }
+.seen { align-self: flex-end; margin-top: -6px; font-size: 11.5px; color: var(--ink-3); animation: fadeIn .4s var(--ease) both; }
+.mem-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 2px 0 0 38px; padding: 8px 10px 8px 12px; border-radius: 14px; font-size: 13px; color: var(--ink-2); background: var(--soft); align-self: flex-start; max-width: min(86%, 460px); animation: msgIn .45s var(--spring) both; }
+.mem-hint .ic { width: 13px; height: 13px; color: var(--rose, #ef5a78); }
+.mem-hint span { flex: 1 1 140px; min-width: 0; }
+.pill-btn.q-story { border-color: color-mix(in oklab, var(--acc) 40%, transparent); background: color-mix(in oklab, var(--acc) 9%, var(--card)); }
+.only-narrow-flex { display: none; }
+.today-strip { position: relative; align-items: stretch; gap: 10px; min-height: 104px; margin-bottom: 4px; padding: 12px 0 0 14px; overflow: hidden; border-radius: 16px; background: color-mix(in oklab, var(--acc) 10%, var(--card)); cursor: pointer; flex: none; }
+.ts-b { flex: 1; min-width: 0; padding-bottom: 12px; }
+.ts-b small { font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
+.ts-b p { margin-top: 4px; font-size: 14px; line-height: 1.55; }
+.ts-art { position: relative; flex: none; width: 104px; height: 104px; margin-top: auto; align-self: flex-end; }
+.ts-art .mood-mark { right: 2px; top: 2px; width: 20px; height: 20px; font-size: 15px; }
+.ex-tabs { flex-wrap: wrap; }
+.exm.c { animation-delay: calc(.2s + var(--ed, 0) * .34s); }
+.cp-self { font-size: 14.5px; line-height: 1.65; margin-top: 8px; }
+.cp-dl { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 6px 10px; margin: 12px 0 0; font-size: 13px; line-height: 1.55; }
+.cp-dl dt { color: var(--ink-3); font-weight: 600; }
+.cp-dl dd { margin: 0; color: var(--ink-2); }
+.cp-more-h { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 0; border: 0; background: none; font-size: 13px; font-weight: 700; color: var(--ink); cursor: pointer; text-align: left; }
+.cp-more-h small { font-size: 11.5px; font-weight: 500; color: var(--ink-3); }
+.cp-more .pers-grid { margin-top: 10px; }
+.cr-mid { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.cr-vibes { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.cr-vibes::-webkit-scrollbar { display: none; }
+.cr-vibes button { flex: none; padding: 5px 11px; border-radius: 99px; font-size: 12.5px; font-weight: 600; color: var(--ink-3); background: transparent; border: 1px solid var(--line); cursor: pointer; }
+.cr-vibes button.on { color: var(--ink); background: var(--soft); border-color: var(--line-2); }
+.cast.layer .cast-stage, .cast.layer .cast-panel { height: clamp(360px, calc(100vh - 372px), 560px); }
+/* 手机上档案收进“档案”抽屉，这一屏只留对话，TA 今天的事放在消息流最上面 */
+@media (max-width: 960px) { .only-narrow-flex { display: flex; } .chat-side { display: none; } .buddy-sheet .ch-art { height: 248px; } }
+@media (max-width: 640px) {
+  .cs-art { width: 58%; right: -9%; }
+  .cs-id { max-width: 56%; }
+  .cs-line { font-size: 13.5px; line-height: 1.5; max-width: 12em; }
+}
+@media (max-width: 920px) { .cast.layer .cast-stage { height: 440px; } .cast.layer .cast-panel { height: auto; } }
+@media (prefers-reduced-motion: reduce) {
+  .ch-art > img.is-bust, .mood-mark, .ch-art.poked > img, .pokeable.poked { animation: none !important; }
+}

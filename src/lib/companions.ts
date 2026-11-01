@@ -1,8 +1,8 @@
-/* 伙伴设定：12 位原创成年角色（沿用旧版角色卡、对话身份与专长），加上 7 种性格底色和 3 种相处方式。
+/* 伙伴设定：18 位原创成年角色。每个人有自己的脾气和日子（src/data/soul.json），性格底色只在用户主动选了别的时才叠加，还有 3 种相处方式。
    服务端用它组织发给伙伴 Chatflow 的上下文，以及 AI 演示模式下的回复。外观与前端展示在 public/data.js。 */
 import cast from "../data/cast.json";
-import dialogue from "../data/dialogue.json";
 import specialties from "../data/specialties.json";
+import { familiarity, fill, soulOf, type DayState } from "./persona";
 
 type Row = Record<string, any>;
 export type Character = (typeof cast.characters)[number];
@@ -28,34 +28,23 @@ const RULES: Record<PersonalityId, { dialogueStyle: string; actionCoaching: stri
   calm: { dialogueStyle: "沉稳细腻、可靠耐心，先听清楚再回应，可以带一点不伤人的冷幽默。", actionCoaching: "梳理真实记录和阻力，提出一个稳妥的下一步，不急着催进度，也不编造完成量。" },
 };
 
-const VOICES: Record<string, string> = {
-  natsu: "短句随口接话，留意颜色和日常小细节，偶尔轻巧打趣；聊到画画有自己的审美。",
-  rin: "说话慢一点、少一点，先抓住对方在意的具体事；偶尔一本正经地开个冷玩笑。",
-  hana: "反应明快，想到什么会坦率说出来；聊设计和动漫时好奇、爱追问具体细节。",
-  yue: "从容直说，有自己的取舍和判断；愿意解释为什么，也接得住平等的争论。",
-  shiori: "话轻而简洁，谈书时会认真咀嚼一句话；看似清冷，细节里有温度。",
-  akari: "语气爽快，喜欢聊路线、光线和照片里的发现；遇到不同看法会直接讲理由。",
-  aoi: "语气克制，留意声音与节奏；谈音乐会具体到旋律或编排，熟悉后有一点干幽默。",
-  haru: "开口明朗、直来直去，偶尔自嘲；爱聊户外与街角小店，能认真聊也能随口闲扯。",
-  ren: "说话有条理但不端着，关注空间如何影响日常；喜欢把复杂想法说成具体例子。",
-  mio: "语气舒缓，留意植物与配色；会说自己的花艺偏好，安静的话题也聊得下去。",
-  sora: "好奇心来得快，喜欢把一个现象追问明白；聊星空会兴奋，也坦率承认不知道。",
-  ruri: "表达干净，留意纸张、字句和细小变化；遇到在意的话题会认真说出不同意见。",
-};
-
-/** 发给伙伴 Chatflow 的角色部分。字段名沿用「Day UP · 伙伴」系统提示里的约定。 */
-export function companionContext(id: string, chosen: string | null, rel: string, mode: "chat" | "action") {
-  const c = character(id), pid = personalityOf(c, chosen);
+/** 发给伙伴 Chatflow 的角色部分。字段名沿用「Day UP · 伙伴」系统提示里的约定，示例句不再下发（模型会照抄措辞）。 */
+export function companionContext(id: string, chosen: string | null, rel: string, mode: "chat" | "action", extra?: { life?: DayState; level?: number }) {
+  const c = character(id), soul = soulOf(id), pid = personalityOf(c, chosen), overlay = !!chosen && chosen !== c.defaultPersonality;
   const style = cast.personalityOptions.find(p => p.id === pid)!;
   const { actionCoaching, ...rules } = RULES[pid];
-  const { name, age, gender, occupation, traits, interests, bio } = c;
+  const { name, age, gender, occupation, interests, bio } = c;
+  const { self, temper, peeves, loves, takes, speech, soft } = soul;
   return {
     name,
-    character: { id, name, age, gender, occupation, traits, interests, bio },
+    character: { id, name, age, gender, occupation, interests, bio },
     specialty: (specialties.specialties as Row)[id],
-    voice: VOICES[id],
-    dialogueIdentity: { kind: "original-fictional-character", profileVersion: dialogue.version, ...(dialogue.characters as Row)[id] },
-    personality: { id: pid, label: style.label, description: style.description, ...rules, ...(mode === "action" ? { actionCoaching } : {}) },
+    voice: speech,
+    soul: { self, temper, peeves, loves, takes, speech, soft },
+    ...(extra?.life ? { todayLife: { doing: extra.life.doing, mood: extra.life.mood, thought: extra.life.note, thisWeek: { title: extra.life.arc.title, soFar: extra.life.arc.beats } } } : {}),
+    ...(extra?.level ? { familiarity: familiarity(extra.level) } : {}),
+    // 没主动选别的性子时，就按 TA 自己的脾气来
+    personality: overlay ? { id: pid, label: style.label, description: style.description, ...rules, ...(mode === "action" ? { actionCoaching } : {}) } : { id: "own", label: soul.vibe, ...(mode === "action" ? { actionCoaching: "用你自己的方式把真实的下一步说清楚，选择权在用户。" } : {}) },
     relationship: REL_KEY[rel] || "friend",
     partnership: { role: "primary", scope: "你是用户当前选择的主陪伴：陪 TA 开始、记录和复盘真实的每天三件事，也可以只是聊天；计划变化须由用户确认。" },
   };
@@ -72,4 +61,9 @@ const MOCK: Record<PersonalityId, Lines> = {
   intense: { tired: "……累了？那今天就听我的，换轻量版，不许硬撑。", stuck: "卡住了就来找我，这本来就是我该在的时候。说吧，哪一步？", chat: "终于肯陪我聊天了？好，今天不谈计划，只谈你。", free: "嗯，我听着呢。说完我们再决定要不要做点什么。", start: t => `「${t}」——我就在这儿看着你开始。`, morning: (n, t) => `早，${n}。我等你好一会儿了。今天先做「${t}」？`, evening: t => `今天的「${t}」还没做哦。……做一点点也行，我想看你做完。`, back: n => `${n}，你可算回来了。不说你了，今天先做最小那件。` },
   calm: { tired: "嗯。那今天换轻量版，或者休息。都不算中断。", stuck: "慢慢说，卡在哪一步？我们一起理一理。", chat: "好。今天就聊聊天，你想说什么都行。", free: "我在听。想好了再告诉我下一步也不迟。", start: t => `好，「${t}」。先开始，剩下的边做边看。`, morning: (n, t) => `早，${n}。今天第一件是「${t}」，按你的节奏来。`, evening: t => `「${t}」还在。今天状态不好的话，做轻量版就够了。`, back: n => `${n}，欢迎回来。之前的不用管，今天从一小步开始。` },
 };
-export const mockLines = (id: string, chosen: string | null) => MOCK[personalityOf(character(id), chosen)];
+export function mockLines(id: string, chosen: string | null): Lines {
+  const c = character(id);
+  if (chosen && chosen !== c.defaultPersonality) return MOCK[personalityOf(c, chosen)];
+  const L = soulOf(id).lines;
+  return { tired: L.tired, stuck: L.stuck, chat: L.chat, free: L.free, start: t => fill(L.start, { t }), morning: n => fill(L.greet, { n }), evening: t => fill(L.start, { t }), back: n => fill(L.back, { n }) };
+}

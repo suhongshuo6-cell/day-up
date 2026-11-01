@@ -10,11 +10,15 @@ export const SERVER_EVENTS = [
   "register", "draft_generated", "goal_confirmed", "task_record", "first_task_done", "mode_change",
   "metric_record", "stage_advance", "review_generate", "review_adopt", "chat_send", "crisis_hit", "long_chat_nudge", "feedback",
   "adult_confirm", "morning_checkin", "evening_wrapup", "back_confirm", "comeback_done",
+  "companion_poke", "companion_silent", "thread_found", "thread_asked", "memory_hint",
+  "push_subscribe", "push_unsubscribe", "push_prefs", "push_sent",
 ] as const;
 /** 前端可以上报的事件（POST /api/events 只收这些） */
 export const CLIENT_EVENTS = [
   "app_open", "landing_view", "demo_open", "register_start", "review_open", "focus_start", "focus_done", "focus_minimize",
   "island_click", "voice_used", "two_min_start", "focus_partial", "back_shown", "companion_cue_off",
+  "story_ask", "memory_hint_ok", "cast_preview", "cast_vibe",
+  "push_open", "push_prompt_shown", "push_prompt_ok", "pwa_installed",
 ] as const;
 
 export const userHash = async (userId: string) => "u_" + (await sha256("dayup-evt:" + userId)).slice(0, 24);

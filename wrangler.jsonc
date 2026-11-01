@@ -4,6 +4,8 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-05-15",
   "compatibility_flags": ["nodejs_compat"],
+  // 每 15 分钟扫一次，给开了推送的人发伙伴的主动消息（src/lib/push.ts）
+  "triggers": { "crons": ["*/15 * * * *"] },
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "d1_databases": [
     { "binding": "DB", "database_name": "day-up-v3", "database_id": "local-dev-placeholder", "migrations_dir": "drizzle" }

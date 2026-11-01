@@ -1,0 +1,16 @@
+{
+  "name": "Day UP",
+  "short_name": "Day UP",
+  "description": "把长期目标拆成阶段，再落到每天三件事。伙伴陪在旁边。",
+  "lang": "zh-CN",
+  "start_url": "/?open=today",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f5f7",
+  "theme_color": "#2a2f7a",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

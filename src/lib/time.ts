@@ -10,6 +10,10 @@ export function todayIn(tz: string, now = new Date()): string {
 export function hourIn(tz: string, now = new Date()): number {
   try { return Number(new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", hour12: false }).format(now)) % 24; } catch { return 9; }
 }
+/** 用户时区下今天的第几分钟 */
+export function minuteIn(tz: string, now = new Date()): number {
+  try { const [h, m] = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }).format(now).split(":").map(Number); return (h % 24) * 60 + m; } catch { return 9 * 60; }
+}
 const toUTC = (d: string) => { const [y, m, day] = d.split("-").map(Number); return Date.UTC(y, m - 1, day); };
 const fromUTC = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export const addDays = (d: string, n: number) => fromUTC(toUTC(d) + n * 86400000);

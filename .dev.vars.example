@@ -2,3 +2,7 @@
 AI_MODE=dify
 DIFY_CHAT_API_KEY=
 DIFY_PLAN_API_KEY=
+# Web Push：跑 npm run vapid 生成一对，线上私钥用 wrangler secret put，步骤见 docs/push-setup.md
+VAPID_PUBLIC_KEY=
+VAPID_PRIVATE_KEY=
+VAPID_SUBJECT=mailto:

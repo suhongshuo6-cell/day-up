@@ -8,10 +8,16 @@ export type Env = {
   DIFY_BASE_URL?: string;
   DIFY_CHAT_API_KEY?: string;
   DIFY_PLAN_API_KEY?: string;
+  /** Web Push。公钥下发给浏览器，私钥只放 wrangler secret，SUBJECT 是 mailto: 或 https: 联系方式 */
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
+  /** 只给冒烟测试用：放行这个来源的假推送服务。线上不要设置 */
+  PUSH_TEST_ORIGIN?: string;
 };
 export type AppUser = {
   id: string; email: string; name: string; tz: string; companionId: string; rel: string; remind: string; personality: string | null; memoryOn: boolean;
-  createdAt: string; adult: boolean; quietDate: string | null;
+  createdAt: string; adult: boolean; quietDate: string | null; spice: string; pushMuted: boolean; pushOff: string[];
 };
 export type HonoEnv = { Bindings: Env; Variables: { user: AppUser } };
 export type Ctx = Context<HonoEnv>;

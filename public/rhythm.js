@@ -65,7 +65,7 @@ function rhythmCard() {
   if (mo.show && (!mo.compact || m.open)) {
     const pick = (k, list) => `<div class="rh-row"><span>${k === 'energy' ? '精力' : '时间'}</span><div class="rh-chips" role="group" aria-label="${k === 'energy' ? '今天的精力' : '今天的时间'}">${list.map(o => `<button class="chip-btn ${m[k] === o[0] ? 'on' : ''}" data-a="rhPick" data-v="${k}:${o[0]}" aria-pressed="${m[k] === o[0]}">${o[1]}</button>`).join('')}</div></div>`;
     out += `<article class="card rh-card rh-morning" data-key="rh-morning">
-      <div class="rh-h"><span class="av-wrap live">${av(c, 40)}</span><div><span class="eyebrow">${I.sun}早安签到 · 10 秒</span><p class="rh-say">今天感觉怎么样？我按你的状态给建议，改不改由你。</p></div>
+      <div class="rh-h"><span class="av-wrap live">${av(c, 40)}</span><div><span class="eyebrow">${I.sun}早安签到 · 10 秒</span><p class="rh-say">${esc(c.lines.greet(USER).split('\n')[0])}</p></div>
         <button class="link rh-skip" data-a="rhSkip">今天跳过</button></div>
       <div class="rh-pick">${pick('energy', ENERGY)}${pick('time', TIMEB)}</div>
       <div class="rh-act"><button class="btn sm primary" data-a="rhCheckin" ${m.energy && m.time && !m.busy ? '' : 'disabled'}>${I.check}好了</button></div>

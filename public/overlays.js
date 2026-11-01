@@ -44,6 +44,7 @@ function sheetBody() {
       <div class="sh-foot"><button class="btn ghost" data-a="stuck">${I.chat}卡住了？问${c.name}</button><button class="btn primary" data-a="close">完成</button></div>
       <button class="link center" data-a="skipTask">${t.skip ? '恢复这件事' : '今天跳过这件（不记欠账）'}</button>`;
   }
+  if (sh.type === 'notify') return notifySheet(sh);
   if (sh.type === 'buddy') {
     sh.label = '伙伴档案';
     const b = S.bond || DEMO_BOND, mood = allDone() ? 'happy' : S.mode === 'rest' || S.mode === 'light' ? 'concern' : 'default';
@@ -188,6 +189,7 @@ function commands() {
     ...D.companions.filter(x => x.id !== S.companionId).map(x => ['伙伴', `<span class="pal-av">${av(x, 20)}</span>`, `换成伙伴：${x.name} · ${x.tag}`, () => { setBuddy(x.id); toast(`${x.name}：${x.voice.start}`, x); }]),
     ['外观', isDark() ? I.sun : I.moon, isDark() ? '切换到浅色' : '切换到深色', () => switchTheme(isDark() ? 'light' : 'dark', innerWidth / 2, 80)],
     ['目标', I.spark, S.live ? '制定一个新目标（当前目标会归档）' : '重新走一遍建目标流程', () => ACTIONS.obStart()],
+    ...(S.live ? [['账号', I.bell, '通知设置', () => openSheet('notify')]] : []),
     ...(S.live ? [['账号', I.back, `退出登录 · ${ME ? ME.email : ''}`, () => ACTIONS.logout()]] : [['演示', I.reset, '重置演示数据', () => ACTIONS.reset()], ['账号', I.arrow, '登录 / 注册', () => ACTIONS.auth()]]),
     ['演示', I.back, '回到介绍页', () => ACTIONS.landing()],
   );

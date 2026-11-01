@@ -207,3 +207,14 @@ Day UP 是帮人把长期目标拆成每天三件事的产品。伙伴是用户�
 - 不要改 `public/` 下的 JS、CSS 和 HTML，也不要改 `src/` 和数据库。前端会自动读取 manifest。
 - 不要给角色改名，不要改年龄、职业和性格设定。这些设定同时也被 AI 伙伴的对话使用。
 - 遇到某个设定画不出来，或者冲突时，先问我，不要自行替换成别的设计。
+
+---
+
+## V3.2 补充：新增 6 位的表情图（交给 Codex）
+
+2026-11-01 从东亚手绘版里加了 6 位：乔安 `qiaoan`、沈棠 `shentang`、江梨 `jiangli`、陆川 `luchuan`、贺舟 `hezhou`、明叙 `mingxu`。目前每位只有 `full.webp`，以及从全身图裁出的 `avatar.webp`、`expr-default.webp`，还缺下面 18 张：
+
+- 每位再做 `expr-happy.webp`、`expr-concern.webp`、`expr-shy.webp`，768×768，透明背景 WebP。
+- 以各自的 `public/assets/companions/{id}/expr-default.webp` 为基准：同一个人、同一身衣服、同样的取景和手绘线条，只改表情和一点点头部角度。设定和脸型见 `_design/spectrum-east-asian-20-handdrawn-20261101/` 下对应文件夹。
+- 表情按性格来，不要都画成同一种笑：乔安的开心是嘴角一撇，贺舟的害羞几乎看不出来，陆川的开心眯成一条缝。
+- 做完把文件名加进 `manifest.json` 对应角色的数组。前端读到就会用，没有就退回 `expr-default`，不用改代码。

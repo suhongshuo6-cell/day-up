@@ -22,6 +22,14 @@ export const users = sqliteTable("users", {
   adultAt: text("adult_at"),
   /** 命中危机信号的那一天（用户时区）：当天不再发任何“完成任务”类的主动消息 */
   quietDate: text("quiet_date"),
+  /** 伙伴说话的冲劲：留情 / 本色 / 放开 */
+  spice: text("spice").notNull().default("本色"),
+  /** 推送：一键全部静音 */
+  pushMuted: integer("push_muted").notNull().default(0),
+  /** 推送：用户关掉的类型（JSON 数组，取值见 lib/invite.ts 的 PUSH_TYPES） */
+  pushOff: text("push_off").notNull().default("[]"),
+  /** 正在生成主动消息的时间：页面拉取和定时扫描撞在一起时只让一边说话 */
+  inviteLock: text("invite_lock"),
 }, t => [uniqueIndex("users_email").on(t.email)]);
 
 export const sessions = sqliteTable("sessions", {
@@ -163,8 +171,33 @@ export const messages = sqliteTable("messages", {
   optsJson: text("opts_json"),
   /** chat：对话；invite：伙伴主动发起；reaction：按记录回应 */
   kind: text("kind").notNull().default("chat"),
+  /** 这条消息时伙伴的表情：happy / concern / shy / default */
+  mood: text("mood"),
   createdAt: text("created_at").notNull(),
 }, t => [index("messages_user_created").on(t.userId, t.createdAt)]);
+
+/** 用户提过的“某天有件事”（面试、体检……）。到日子伙伴会问一句，只问一次；用户可随时删除。关闭“记得的事”时不记录。 */
+export const threads = sqliteTable("threads", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  label: text("label").notNull(),
+  text: text("text").notNull(),
+  dueDate: text("due_date").notNull(),
+  /** open：还没问；asked：问过了 */
+  status: text("status").notNull().default("open"),
+  createdAt: text("created_at").notNull(),
+}, t => [uniqueIndex("threads_once").on(t.userId, t.label, t.dueDate), index("threads_user").on(t.userId, t.dueDate)]);
+
+/** 浏览器的推送订阅。endpoint 全局唯一：同一台设备换账号登录时归到新账号，不会串发。 */
+export const pushSubscriptions = sqliteTable("push_subscriptions", {
+  endpoint: text("endpoint").primaryKey(),
+  userId: text("user_id").notNull(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  ua: text("ua").notNull().default(""),
+  createdAt: text("created_at").notNull(),
+  lastOkAt: text("last_ok_at"),
+}, t => [index("push_subscriptions_user").on(t.userId)]);
 
 /** 用户允许伙伴记住的事。属于用户本人，所有伙伴共用，可随时删除。 */
 export const memories = sqliteTable("memories", {
@@ -243,3 +276,16 @@ export const feedback = sqliteTable("feedback", {
   status: text("status").notNull().default("open"),
   createdAt: text("created_at").notNull(),
 }, t => [uniqueIndex("feedback_once").on(t.userId, t.messageId, t.kind), index("feedback_status").on(t.status, t.createdAt)]);
+
+/** 伙伴每周新生成的一段 4 拍小事。同一用户、伙伴、周只有一行：pending 占位，ready 可用，failed 这周用手写内容，不再重试。 */
+export const companionStories = sqliteTable("companion_stories", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  companionId: text("companion_id").notNull(),
+  weekStart: text("week_start").notNull(),
+  title: text("title").notNull().default(""),
+  /** [[doing, mood, note, ask], ...] 恰好 4 拍，形状和 soul.json 的 arcs 一样 */
+  beatsJson: text("beats_json").notNull().default("[]"),
+  status: text("status").notNull().default("pending"),
+  createdAt: text("created_at").notNull(),
+}, t => [uniqueIndex("companion_stories_once").on(t.userId, t.companionId, t.weekStart), index("companion_stories_user").on(t.userId, t.weekStart)]);

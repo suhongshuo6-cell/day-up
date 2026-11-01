@@ -169,28 +169,52 @@ function endFocus(after) {
 }
 
 /* ---------- 伙伴对话 ---------- */
+/* 连发合并：打字发出去先等一小会儿，把接连几句并成一次再回，和真人看消息一样。输入框不锁，回复途中也能接着说。 */
+const OUT = { list: [], timer: null, busy: false };
+const SAY = { start: '陪我开始下一件', tired: '今天有点累', stuck: '我卡住了', chat: '今天只想聊聊' };
 function say(intent, text) {
   seedChat();
-  const c = C(), nt = nextTask();
-  const said = { start: '陪我开始下一件', tired: '今天有点累', stuck: '我卡住了', chat: '今天只想聊聊' }[intent] || text;
+  const said = SAY[intent] || text;
   S.chat.push({ f: 'u', t: said });
-  UI.typing = true; render();
+  UI.seenOnly = false; UI.memHint = null;
+  endDrip(true);
   if (S.live) {
-    // 记下已有消息，新到的伙伴消息按顺序逐条出现，像真的在打字发来
-    UI.known = new Set(S.chat.map(m => m.id).filter(Boolean));
-    push('POST', '/api/chat', { text: said, intent }).finally(() => { UI.typing = false; render(); setTimeout(() => { UI.known = null; }, 5000); });
+    OUT.list.push({ text: said, intent });
+    render();
+    clearTimeout(OUT.timer);
+    OUT.timer = setTimeout(flushOut, intent === 'free' && !reduced() ? 1400 : 150);
     return;
   }
-  setTimeout(() => {
-    UI.typing = false; UI.revealFrom = S.chat.length; setTimeout(() => { UI.revealFrom = null; }, 5000);
-    const src = '演示回复 · 正式版由伙伴模型生成';
-    if (intent === 'start' && nt) { S.chat.push({ f: 'c', t: c.lines.start(nt.title), src }); S.chat.push({ card: nt.id }); }
-    else if (intent === 'tired') { S.chat.push({ f: 'c', t: c.lines.tired, src }); S.chat.push({ opts: [['mode', 'light', '换成轻量版'], ['mode', 'one', '只做一件'], ['mode', 'rest', '今天休息']] }); }
-    else if (intent === 'stuck') { S.chat.push({ f: 'c', t: c.lines.stuck, src }); if (nt) S.chat.push({ card: nt.id }); }
-    else if (intent === 'chat') S.chat.push({ f: 'c', t: c.lines.chat, src });
-    else S.chat.push({ f: 'c', t: c.lines.free, src });
-    render();
-  }, 900);
+  render();
+  clearTimeout(OUT.timer);
+  OUT.timer = setTimeout(() => {
+    UI.typing = true; render();
+    setTimeout(() => {
+      const c = C(), nt = nextTask(), life = LIFE(c), r = demoReply(c, said, intent, life, nt);
+      UI.typing = false;
+      if (r.silent) { UI.seenOnly = true; render(); return; }
+      UI.revealFrom = S.chat.length;
+      S.chat.push({ f: 'c', t: r.text, src: '演示回复', mood: r.mood });
+      if (intent === 'start' && nt) S.chat.push({ card: nt.id });
+      if (intent === 'tired') S.chat.push({ opts: [['mode', 'light', '换成轻量版'], ['mode', 'one', '只做一件'], ['mode', 'rest', '今天休息']] });
+      if (intent === 'stuck' && nt) S.chat.push({ card: nt.id });
+      startDrip();
+    }, 700 + Math.min(900, said.length * 30));
+  }, 500);
+}
+function flushOut() {
+  if (OUT.busy || !OUT.list.length) return;
+  OUT.busy = true;
+  const items = OUT.list.splice(0), intent = (items.find(x => x.intent !== 'free') || items[0]).intent, text = items.map(x => x.text).join('\n').slice(0, 500);
+  UI.typing = true; render();
+  // 记下已有消息，新到的伙伴消息拆成气泡一条条发出来
+  UI.known = new Set((S.chat || []).map(m => m.id).filter(Boolean));
+  push('POST', '/api/chat', { text, intent }).then(d => {
+    UI.typing = false;
+    if (d && d.silent) UI.seenOnly = true;
+    if (d && d.memoryHint) UI.memHint = d.memoryHint;
+    if (d && !d.silent) startDrip(); else { UI.known = null; render(); }
+  }).finally(() => { OUT.busy = false; if (OUT.list.length) flushOut(); });
 }
 
 /* ---------- 动作 ---------- */
@@ -225,6 +249,10 @@ const ACTIONS = {
     else { UI.cdraft = text; render(); }
   }),
   say: v => say(v),
+  askStory: () => { track('story_ask'); say('ask', LIFE().ask); },
+  poke: () => (UI.sheet ? closeSheet(pokeNow) : pokeNow()),
+  memHintOk: () => { const t = UI.memHint; UI.memHint = null; track('memory_hint_ok'); addMemory(t); },
+  memHintNo: () => { UI.memHint = null; render(); },
   inc: (v, b) => {
     const snap = snapshot(), r = b.getBoundingClientRect(), wasAll = allDone(), t = T(v);
     st(v).progress = Math.min(t.target, t.progress + (t.target > 10 ? 5 : 1));
