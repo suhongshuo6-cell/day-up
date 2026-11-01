@@ -96,6 +96,36 @@
       "expr-happy",
       "expr-concern",
       "expr-shy"
+    ],
+    "qiaoan": [
+      "full",
+      "avatar",
+      "expr-default"
+    ],
+    "shentang": [
+      "full",
+      "avatar",
+      "expr-default"
+    ],
+    "jiangli": [
+      "full",
+      "avatar",
+      "expr-default"
+    ],
+    "luchuan": [
+      "full",
+      "avatar",
+      "expr-default"
+    ],
+    "hezhou": [
+      "full",
+      "avatar",
+      "expr-default"
+    ],
+    "mingxu": [
+      "full",
+      "avatar",
+      "expr-default"
     ]
   }
 }
