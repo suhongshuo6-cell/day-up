@@ -8,7 +8,7 @@
   "triggers": { "crons": ["*/15 * * * *"] },
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "d1_databases": [
-    { "binding": "DB", "database_name": "day-up-v3", "database_id": "local-dev-placeholder", "migrations_dir": "drizzle" }
+    { "binding": "DB", "database_name": "day-up-v3", "database_id": "bcd0556c-0c67-46cf-b4a8-8d7f6ee309fb", "migrations_dir": "drizzle" }
   ],
   "vars": {
     // mock：本地无密钥时用固定模板演示 AI；dify：调用 Dify（密钥放在 .dev.vars 或线上 secret）
